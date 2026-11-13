@@ -31,9 +31,12 @@ trainer = SFTTrainer(
     args = TrainingArguments(
         per_device_train_batch_size = 2,
         gradient_accumulation_steps = 4, 
-        warmup_steps = 5,
-        max_steps = 60, 
-        learning_rate = 2e-4,
+        warmup_ratio = 0.05,
+        num_train_epochs = 2, 
+        learning_rate = 1e-4,
+        lr_scheduler_type = "cosine",
+        weight_decay = 0.01,
+        save_strategy = epoch,
         bf16 = True,
         logging_steps = 1,
         optim = "adamw_8bit", 
@@ -43,6 +46,6 @@ trainer = SFTTrainer(
 )
 
 trainer.train()
-model.save_pretrained("qwen-3b-ml-lora")
-tokenizer.save_pretrained("qwen-3b-ml-lora")
-print("Training complete! Adapters saved to ./qwen-3b-ml-lora")
+model.save_pretrained("qwen-3b-ml-lora_full")
+tokenizer.save_pretrained("qwen-3b-ml-lora_full")
+print("Training complete! Adapters saved to ./qwen-3b-ml-lora_full")
