@@ -1,12 +1,15 @@
 from unsloth import FastLanguageModel
 import argparse
+from datetime import datetime
+import json
+from pathlib import Path
 import re
 import subprocess
 import textwrap
-import time
-from pathlib import Path
 from threading import Thread
+import time
 
+import numpy as np
 import torch
 from datasets import load_dataset
 from transformers import TextIteratorStreamer
@@ -40,19 +43,14 @@ def extract_solution(text: str) -> str:
     if "END SOLUTION" in text:
         text = text.split("END SOLUTION")[0]
 
-    # Extract inside paired ```python ... ``` if present
-    md_match = re.search(r"```(?:python)?\s*(.*?)```", text, re.DOTALL)
+    md_match = re.search(r"```(?:python)?\s*(.*?)\s*```", text, re.DOTALL)
     if md_match:
         text = md_match.group(1)
 
-    # Strip any unpaired leading/trailing markdown fences (e.g., stray ``` at the end)
     text = re.sub(r"^\s*```(?:python)?\s*", "", text)
     text = re.sub(r"\s*```\s*$", "", text)
-
-    # Strip DS-1000 HTML tags
     text = re.sub(r"</?code>", "", text)
 
-    # Remove literal placeholder lines like `df = . . .` or `result = ...`
     lines = [
         line for line in text.splitlines()
         if not re.match(r"^\s*[A-Za-z_]\w*\s*=\s*\.\s*\.\s*\.\s*(?:#.*)?$", line)
@@ -130,6 +128,190 @@ if __name__ == "__main__":
     except subprocess.TimeoutExpired:
         script_path.rename(save_dir / f"{file_prefix}_TIMEOUT.py")
         return False, "TIMEOUT"
+
+
+def save_benchmark_json(
+    model_path: str,
+    split_range: tuple[int, int],
+    max_new_tokens: int,
+    results: list[dict],
+    eval_results_dir: Path = Path("eval_results"),
+) -> Path:
+    eval_results_dir.mkdir(parents=True, exist_ok=True)
+    model_tag = Path(model_path).name
+    timestamp_slug = datetime.now().strftime("%Y%m%d_%H%M%S")
+    iso_timestamp = datetime.now().isoformat()
+
+    latencies = [r["total"] for r in results]
+    ttfts = [r["ttft"] for r in results]
+    tps_list = [r["tps"] for r in results]
+    pass_count = sum(1 for r in results if r["passed"])
+    total_count = len(results)
+    pass_rate = (pass_count / total_count * 100) if total_count > 0 else 0.0
+
+    # Group by library
+    lib_data = {}
+    for r in results:
+        lib = r["library"]
+        if lib not in lib_data:
+            lib_data[lib] = {"passed": 0, "total": 0, "latencies": [], "tps": []}
+        lib_data[lib]["total"] += 1
+        if r["passed"]:
+            lib_data[lib]["passed"] += 1
+        lib_data[lib]["latencies"].append(r["total"])
+        lib_data[lib]["tps"].append(r["tps"])
+
+    per_library = {}
+    for lib, data in lib_data.items():
+        per_library[lib] = {
+            "passed": data["passed"],
+            "total": data["total"],
+            "pass_rate_pct": round(data["passed"] / data["total"] * 100, 2),
+            "avg_latency_sec": round(float(np.mean(data["latencies"])), 4),
+            "avg_speed_tps": round(float(np.mean(data["tps"])), 2),
+        }
+
+    benchmark_record = {
+        "metadata": {
+            "model_name_or_path": model_path,
+            "model_tag": model_tag,
+            "timestamp": iso_timestamp,
+            "split_range": list(split_range),
+            "total_evaluated": total_count,
+            "max_new_tokens": max_new_tokens,
+            "gpu_device": torch.cuda.get_device_name(0) if torch.cuda.is_available() else "cpu",
+        },
+        "summary": {
+            "pass_at_1_pct": round(pass_rate, 2),
+            "passed_count": pass_count,
+            "total_count": total_count,
+            "avg_ttft_sec": round(float(np.mean(ttfts)), 4),
+            "avg_speed_tps": round(float(np.mean(tps_list)), 2),
+            "avg_latency_sec": round(float(np.mean(latencies)), 4),
+            "latency_p50_sec": round(float(np.percentile(latencies, 50)), 4),
+            "latency_p95_sec": round(float(np.percentile(latencies, 95)), 4),
+        },
+        "per_library": per_library,
+        "passed_problems": [r["problem_id"] for r in results if r["passed"]],
+        "failed_problems": [r["problem_id"] for r in results if not r["passed"]],
+        "tasks": results,
+    }
+
+    run_path = eval_results_dir / f"{model_tag}_{timestamp_slug}.json"
+    latest_path = eval_results_dir / f"{model_tag}_latest.json"
+
+    with open(run_path, "w", encoding="utf-8") as f:
+        json.dump(benchmark_record, f, indent=2)
+
+    with open(latest_path, "w", encoding="utf-8") as f:
+        json.dump(benchmark_record, f, indent=2)
+
+    print(f"Benchmark results saved to:\n  - {run_path}\n  - {latest_path}")
+    return run_path
+
+
+def generate_benchmark_report(
+    eval_results_dir: Path = Path("eval_results"),
+    output_md_path: Path = Path("BENCHMARK.md"),
+):
+    """Scans all JSON results in eval_results_dir and compiles BENCHMARK.md."""
+    if not eval_results_dir.exists():
+        print(f"No results directory found at {eval_results_dir}")
+        return
+
+    # Pick the latest run per model
+    model_runs = {}
+    for p in sorted(eval_results_dir.glob("*.json")):
+        if p.name.endswith("_latest.json"):
+            continue
+        try:
+            with open(p, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            model_tag = data["metadata"]["model_tag"]
+            ts = data["metadata"]["timestamp"]
+            if model_tag not in model_runs or ts > model_runs[model_tag]["metadata"]["timestamp"]:
+                model_runs[model_tag] = data
+        except Exception as e:
+            print(f"Warning: Failed to parse {p}: {e}")
+
+    # Fall back to *_latest.json if no timestamped files exist
+    if not model_runs:
+        for p in eval_results_dir.glob("*_latest.json"):
+            try:
+                with open(p, "r", encoding="utf-8") as f:
+                    data = json.load(f)
+                model_tag = data["metadata"]["model_tag"]
+                model_runs[model_tag] = data
+            except Exception:
+                pass
+
+    if not model_runs:
+        print("No valid benchmark JSON files found.")
+        return
+
+    # Sort models by Pass@1 descending
+    sorted_models = sorted(
+        model_runs.values(),
+        key=lambda x: x["summary"]["pass_at_1_pct"],
+        reverse=True,
+    )
+
+    lines = [
+        "# DS-1000 Benchmark Leaderboard",
+        "",
+        "> Automated benchmark evaluation across Pandas, NumPy, and Scikit-Learn data science tasks.",
+        "> Harness constraints: `max_new_tokens=256`, explicit `<|im_end|>` termination, Pandas 1.x compatibility shim.",
+        "",
+        "## Overall Leaderboard (Unseen Split)",
+        "",
+        "| Model | Pass@1 (%) | Solved / Total | Avg TTFT (s) | Avg Speed (tok/s) | Avg Latency (s) | Latency p95 (s) | Last Evaluated |",
+        "| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :--- |",
+    ]
+
+    for run in sorted_models:
+        meta = run["metadata"]
+        summ = run["summary"]
+        ts_display = meta["timestamp"].split("T")[0] if "T" in meta["timestamp"] else meta["timestamp"][:10]
+        row = (
+            f"| **`{meta['model_tag']}`** "
+            f"| **{summ['pass_at_1_pct']:.1f}%** "
+            f"| {summ['passed_count']}/{summ['total_count']} "
+            f"| {summ['avg_ttft_sec']:.3f}s "
+            f"| {summ['avg_speed_tps']:.2f} "
+            f"| {summ['avg_latency_sec']:.2f}s "
+            f"| {summ.get('latency_p95_sec', 0.0):.2f}s "
+            f"| {ts_display} |"
+        )
+        lines.append(row)
+
+    lines.extend([
+        "",
+        "## Per-Library Performance",
+        "",
+        "| Model | Library | Pass@1 (%) | Solved / Total | Avg Speed (tok/s) | Avg Latency (s) |",
+        "| :--- | :--- | :---: | :---: | :---: | :---: |",
+    ])
+
+    for run in sorted_models:
+        tag = run["metadata"]["model_tag"]
+        for lib, data in run.get("per_library", {}).items():
+            lines.append(
+                f"| `{tag}` | {lib} | {data['pass_rate_pct']:.1f}% | {data['passed']}/{data['total']} | {data['avg_speed_tps']:.1f} | {data['avg_latency_sec']:.2f}s |"
+            )
+
+    lines.extend([
+        "",
+        "## Evaluation Methodology",
+        "- **Evaluation Split**: Unseen `test[0:150]` of `xlangai/DS-1000` (zero overlap with training set).",
+        "- **Prompting**: ChatML `<|im_start|>user ... <|im_end|><|im_start|>assistant` with problem code context prefilled directly before `BEGIN SOLUTION`.",
+        "- **Execution Testing**: Code verified against original DS-1000 test cases with strict assertion checks.",
+        "- **Telemetry**: Real-time TTFT and tok/s tracked via `TextIteratorStreamer` with explicit `<|im_end|>` termination.",
+        "",
+        f"*Report generated automatically on {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}.*",
+    ])
+
+    output_md_path.write_text("\n".join(lines), encoding="utf-8")
+    print(f"Updated benchmark report: {output_md_path.resolve()}")
 
 
 def benchmark_ds1000(model_path: str, split_range=(0, 150), max_new_tokens: int = 256):
@@ -218,10 +400,19 @@ def benchmark_ds1000(model_path: str, split_range=(0, 150), max_new_tokens: int 
             file_prefix=file_prefix,
         )
 
-        results.append({"passed": passed, "ttft": ttft, "tps": tps, "total": total_time})
+        results.append({
+            "problem_index": i + 1,
+            "problem_id": problem_id,
+            "library": lib,
+            "passed": passed,
+            "status": status,
+            "ttft": round(ttft, 4),
+            "tps": round(tps, 2),
+            "total": round(total_time, 4),
+        })
         print(f"[{i+1}/{len(eval_slice)} | {lib}] {status} | TTFT: {ttft:.2f}s | TPS: {tps:.1f} | Total: {total_time:.2f}s")
 
-    pass_count = sum(r["passed"] for r in results)
+    pass_count = sum(1 for r in results if r["passed"])
     pass_rate = (pass_count / len(results)) * 100
     print("\n=== DS-1000 BENCHMARK SCORECARD ===")
     print(f"Model:       {model_path}")
@@ -229,6 +420,18 @@ def benchmark_ds1000(model_path: str, split_range=(0, 150), max_new_tokens: int 
     print(f"Avg TTFT:    {sum(r['ttft'] for r in results)/len(results):.3f}s")
     print(f"Avg Speed:   {sum(r['tps'] for r in results)/len(results):.2f} tok/s")
     print(f"Avg Latency: {sum(r['total'] for r in results)/len(results):.2f}s")
+
+    # Save structured JSON
+    save_benchmark_json(
+        model_path=model_path,
+        split_range=split_range,
+        max_new_tokens=max_new_tokens,
+        results=results,
+    )
+
+    # Regenerate summary report
+    generate_benchmark_report()
+
     return pass_rate
 
 
@@ -238,11 +441,14 @@ if __name__ == "__main__":
     parser.add_argument("--limit", type=int, default=150, help="Number of benchmark examples to evaluate")
     parser.add_argument("--start", type=int, default=0, help="Starting index in the DS-1000 test split")
     parser.add_argument("--max_new_tokens", type=int, default=256, help="Maximum new tokens to generate")
+    parser.add_argument("--generate_report", action="store_true", help="Only generate BENCHMARK.md from existing JSON files")
     args = parser.parse_args()
 
-    benchmark_ds1000(
-        model_path=args.model,
-        split_range=(args.start, args.start + args.limit),
-        max_new_tokens=args.max_new_tokens,
-    )
-
+    if args.generate_report:
+        generate_benchmark_report()
+    else:
+        benchmark_ds1000(
+            model_path=args.model,
+            split_range=(args.start, args.start + args.limit),
+            max_new_tokens=args.max_new_tokens,
+        )
