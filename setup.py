@@ -1,7 +1,6 @@
-# Preloads every needed Dataset + Model once
-
-from datasets import load_dataset, concatenate_datasets
 from unsloth import FastLanguageModel
+import argparse
+from datasets import concatenate_datasets, load_dataset
 
 def format_chatml(row):
     prompt = row["instruction"]
@@ -11,21 +10,32 @@ def format_chatml(row):
     formatted_text = f"<|im_start|>user\n{prompt}<|im_end|>\n<|im_start|>assistant\n{response}<|im_end|>"
     return {"text": formatted_text}
 
-print("Getting datasets...")
-ds_dataset = load_dataset("ed001/ds-coder-instruct-v2", split="train[:1000]")
-py_dataset = load_dataset("iamtarun/python_code_instructions_18k_alpaca", split="train[:1000]")
+def main():
+    parser = argparse.ArgumentParser(description="Preload datasets and model")
+    parser.add_argument("--model", type=str, default="unsloth/Qwen2.5-3B-Instruct", help="Model name or path to preload")
+    parser.add_argument("--output_dataset", type=str, default="./processed_ml_dataset", help="Path to save processed Arrow dataset")
+    args = parser.parse_args()
 
-print("Formatting data...")
-ds_formatted = ds_dataset.map(format_chatml, remove_columns=ds_dataset.column_names)
-py_formatted = py_dataset.map(format_chatml, remove_columns=py_dataset.column_names)
+    print("Getting datasets...")
+    ds_dataset = load_dataset("ed001/ds-coder-instruct-v2", split="train[:1000]")
+    py_dataset = load_dataset("iamtarun/python_code_instructions_18k_alpaca", split="train[:1000]")
 
-final_dataset = concatenate_datasets([ds_formatted, py_formatted]).shuffle(seed=42)
+    print("Formatting data...")
+    ds_formatted = ds_dataset.map(format_chatml, remove_columns=ds_dataset.column_names)
+    py_formatted = py_dataset.map(format_chatml, remove_columns=py_dataset.column_names)
 
-save_path = "./processed_ml_dataset"
-final_dataset.save_to_disk(save_path)
+    final_dataset = concatenate_datasets([ds_formatted, py_formatted]).shuffle(seed=42)
 
-print("Loading model...")
-model, tokenizer = FastLanguageModel.from_pretrained(
-    model_name = "unsloth/Qwen2.5-Coder-3B-Instruct",
-    load_in_4bit = True,
-)
+    save_path = args.output_dataset
+    print(f"Saving dataset to {save_path}...")
+    final_dataset.save_to_disk(save_path)
+
+    print(f"Loading model {args.model}...")
+    model, tokenizer = FastLanguageModel.from_pretrained(
+        model_name=args.model,
+        load_in_4bit=True,
+    )
+    print("Setup completed successfully.")
+
+if __name__ == "__main__":
+    main()

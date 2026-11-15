@@ -1,62 +1,70 @@
+from unsloth import FastLanguageModel
+import argparse
 import time
 from threading import Thread
 from transformers import TextIteratorStreamer
-from unsloth import FastLanguageModel
 
-# 1. Load the model and tokenizer
-model, tokenizer = FastLanguageModel.from_pretrained(
-    model_name = "./qwen-3b-ml-lora", 
-    max_seq_length = 2048,
-    load_in_4bit = True,
-)
-FastLanguageModel.for_inference(model)
+def main():
+    parser = argparse.ArgumentParser(description="Run inference and measure TTFT/TPS")
+    parser.add_argument("--model", type=str, default="./qwen-3b-aligned-16bit", help="Model path or identifier")
+    parser.add_argument("--prompt", type=str, default="Write a python function to calculate the Fibonacci sequence.", help="User prompt to send to the model")
+    parser.add_argument("--max_new_tokens", type=int, default=512, help="Maximum new tokens to generate")
+    parser.add_argument("--temperature", type=float, default=0.3, help="Sampling temperature")
+    args = parser.parse_args()
 
-prompt = """<|im_start|>user
-Write a python function to calculate the Fibonacci sequence.<|im_end|>
-<|im_start|>assistant
-"""
-inputs = tokenizer([prompt], return_tensors = "pt").to("cuda")
+    print(f"Loading model: {args.model}...")
+    model, tokenizer = FastLanguageModel.from_pretrained(
+        model_name=args.model,
+        max_seq_length=2048,
+        load_in_4bit=True,
+    )
+    FastLanguageModel.for_inference(model)
 
-streamer = TextIteratorStreamer(tokenizer, skip_prompt=True, skip_special_tokens=True)
+    formatted_prompt = f"<|im_start|>user\n{args.prompt}<|im_end|>\n<|im_start|>assistant\n"
+    inputs = tokenizer([formatted_prompt], return_tensors="pt").to("cuda")
 
-generation_kwargs = dict(
-    **inputs,
-    streamer=streamer,
-    max_new_tokens=512,
-    use_cache=True,
-    temperature=0.3,
-)
+    streamer = TextIteratorStreamer(tokenizer, skip_prompt=True, skip_special_tokens=True)
 
-thread = Thread(target=model.generate, kwargs=generation_kwargs)
+    generation_kwargs = dict(
+        **inputs,
+        streamer=streamer,
+        max_new_tokens=args.max_new_tokens,
+        use_cache=True,
+        temperature=args.temperature,
+    )
 
-print("Starting generation...")
-start_time = time.perf_counter()
-thread.start()
+    thread = Thread(target=model.generate, kwargs=generation_kwargs)
 
-first_token = True
-ttft = 0
-token_count = 0
-generated_text = ""
+    print("Starting generation...\n")
+    start_time = time.perf_counter()
+    thread.start()
 
-for new_token in streamer:
-    if first_token and new_token.strip() != "":
-        ttft = time.perf_counter() - start_time
-        first_token = False
-    
-    generated_text += new_token
-    token_count += 1
-    
-    print(new_token, end="", flush=True)
+    first_token = True
+    ttft = 0.0
+    token_count = 0
+    generated_text = ""
 
-end_time = time.perf_counter()
-total_time = end_time - start_time
-generation_time = end_time - (start_time + ttft)
+    for new_token in streamer:
+        if first_token and new_token.strip() != "":
+            ttft = time.perf_counter() - start_time
+            first_token = False
 
+        generated_text += new_token
+        token_count += 1
+        print(new_token, end="", flush=True)
 
-tps = (token_count - 1) / generation_time if generation_time > 0 else 0
+    thread.join()
+    end_time = time.perf_counter()
+    total_time = end_time - start_time
+    generation_time = max(total_time - ttft, 1e-6)
 
-print("\n\n--- BENCHMARK RESULTS ---")
-print(f"Time To First Token (TTFT): {ttft:.3f} seconds")
-print(f"Total Tokens Generated:     {token_count}")
-print(f"Generation Speed:           {tps:.2f} Tokens / Second")
-print(f"Total Response Time:        {total_time:.3f} seconds")
+    tps = (token_count - 1) / generation_time if generation_time > 0 and token_count > 1 else 0
+
+    print("\n\n--- BENCHMARK RESULTS ---")
+    print(f"Time To First Token (TTFT): {ttft:.3f} seconds")
+    print(f"Total Tokens Generated:     {token_count}")
+    print(f"Generation Speed:           {tps:.2f} tok/s")
+    print(f"Total Latency:              {total_time:.3f} seconds")
+
+if __name__ == "__main__":
+    main()
