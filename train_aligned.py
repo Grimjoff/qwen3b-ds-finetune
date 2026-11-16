@@ -4,6 +4,7 @@ import argparse
 import ast
 import gc
 import re
+import tempfile
 import textwrap
 import torch
 from datasets import Dataset, load_dataset, load_from_disk
@@ -54,7 +55,6 @@ def build_ds1000_prompt(raw_prompt: str) -> str:
     else:
         problem_part, code_part = raw_prompt, ""
 
-    # Strip trailing <code> tag after BEGIN SOLUTION so the model outputs raw Python
     code_part = re.sub(r"BEGIN SOLUTION\s*<code>\s*$", "BEGIN SOLUTION\n", code_part.strip())
 
     return (
@@ -91,7 +91,6 @@ def curate_dataset(dataset_path: str = "./processed_ml_dataset"):
         if not cleaned_code:
             continue
 
-        # Check Python syntax validity
         try:
             ast.parse(cleaned_code)
         except Exception:
@@ -131,8 +130,7 @@ def main():
     parser = argparse.ArgumentParser(description="QLoRA fine-tuning and 16-bit merge for aligned code model")
     parser.add_argument("--model", type=str, default="unsloth/Qwen2.5-3B-Instruct", help="Base model to fine-tune")
     parser.add_argument("--dataset_path", type=str, default="./processed_ml_dataset", help="Path to processed Arrow dataset")
-    parser.add_argument("--adapter_dir", type=str, default="qwen-3b-aligned-lora", help="Output path for LoRA adapter checkpoint")
-    parser.add_argument("--output_merged", type=str, default="./qwen-3b-aligned-16bit", help="Output path for merged 16-bit model")
+    parser.add_argument("--output_model", type=str, default="./Instruct_Aligned", help="Path for finalized 16-bit merged model")
     parser.add_argument("--max_seq_length", type=int, default=2048, help="Maximum sequence length")
     parser.add_argument("--epochs", type=int, default=2, help="Number of training epochs")
     parser.add_argument("--lr", type=float, default=1e-4, help="Learning rate")
@@ -162,64 +160,67 @@ def main():
         use_gradient_checkpointing="unsloth",
     )
 
-    trainer = SFTTrainer(
-        model=model,
-        tokenizer=tokenizer,
-        train_dataset=train_dataset,
-        dataset_text_field="text",
-        max_seq_length=args.max_seq_length,
-        dataset_num_proc=2,
-        args=TrainingArguments(
-            per_device_train_batch_size=args.batch_size,
-            gradient_accumulation_steps=args.grad_accum,
-            warmup_steps=25,
-            num_train_epochs=args.epochs,
-            learning_rate=args.lr,
-            lr_scheduler_type="cosine",
-            weight_decay=0.01,
-            save_strategy="epoch",
-            save_total_limit=1,
-            bf16=True,
-            logging_steps=10,
-            optim="adamw_8bit",
-            output_dir="outputs_aligned",
-            seed=42,
-        ),
-    )
+    with tempfile.TemporaryDirectory() as temp_training_dir:
+        trainer = SFTTrainer(
+            model=model,
+            tokenizer=tokenizer,
+            train_dataset=train_dataset,
+            dataset_text_field="text",
+            max_seq_length=args.max_seq_length,
+            dataset_num_proc=2,
+            args=TrainingArguments(
+                per_device_train_batch_size=args.batch_size,
+                gradient_accumulation_steps=args.grad_accum,
+                warmup_steps=25,
+                num_train_epochs=args.epochs,
+                learning_rate=args.lr,
+                lr_scheduler_type="cosine",
+                weight_decay=0.01,
+                save_strategy="no",
+                bf16=True,
+                logging_steps=10,
+                optim="adamw_8bit",
+                output_dir=temp_training_dir,
+                seed=42,
+            ),
+        )
 
-    print("Applying train_on_responses_only masking...")
-    trainer = train_on_responses_only(
-        trainer,
-        instruction_part="<|im_start|>user\n",
-        response_part="<|im_start|>assistant\n",
-    )
+        print("Applying train_on_responses_only masking...")
+        trainer = train_on_responses_only(
+            trainer,
+            instruction_part="<|im_start|>user\n",
+            response_part="<|im_start|>assistant\n",
+        )
 
-    print("Starting training...")
-    trainer.train()
+        print("Starting aligned training...")
+        trainer.train()
 
-    print(f"Training finished. Saving LoRA adapter checkpoint to {args.adapter_dir}...")
-    model.save_pretrained(args.adapter_dir)
-    tokenizer.save_pretrained(args.adapter_dir)
+        temp_adapter_path = f"{temp_training_dir}/adapter"
+        model.save_pretrained(temp_adapter_path)
+        tokenizer.save_pretrained(temp_adapter_path)
 
-    print("Freeing trainer and optimizer memory before 16-bit merge...")
-    del trainer
-    del model
-    gc.collect()
-    torch.cuda.empty_cache()
+        print("Freeing trainer and optimizer memory from GPU...")
+        del trainer
+        del model
+        gc.collect()
+        torch.cuda.empty_cache()
 
-    print(f"Loading adapter from {args.adapter_dir} for clean 16-bit merge...")
-    merge_model, merge_tokenizer = FastLanguageModel.from_pretrained(
-        model_name=args.adapter_dir,
-        max_seq_length=args.max_seq_length,
-        load_in_4bit=True,
-    )
-    print(f"Merging adapters into {args.output_merged}...")
-    merge_model.save_pretrained_merged(
-        args.output_merged,
-        merge_tokenizer,
-        save_method="merged_16bit",
-    )
-    print(f"Done! Merged model successfully saved to {args.output_merged}.")
+        print(f"Merging adapters into standalone 16-bit model: {args.output_model}...")
+        merge_model, merge_tokenizer = FastLanguageModel.from_pretrained(
+            model_name=temp_adapter_path,
+            max_seq_length=args.max_seq_length,
+            load_in_4bit=True,
+        )
+        merge_model.save_pretrained_merged(
+            args.output_model,
+            merge_tokenizer,
+            save_method="merged_16bit",
+        )
+        del merge_model
+        gc.collect()
+        torch.cuda.empty_cache()
+
+    print(f"Done! Finalized model saved to {args.output_model} (no temporary adapters or checkpoints retained).")
 
 if __name__ == "__main__":
     main()
