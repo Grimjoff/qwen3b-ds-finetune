@@ -1,8 +1,9 @@
 from unsloth import FastLanguageModel
 import argparse
 import gc
-import tempfile
+import shutil
 import torch
+from pathlib import Path
 from datasets import load_from_disk
 from transformers import TrainingArguments
 from trl import SFTTrainer
@@ -40,61 +41,69 @@ def main():
         use_gradient_checkpointing="unsloth",
     )
 
-    with tempfile.TemporaryDirectory() as temp_training_dir:
-        trainer = SFTTrainer(
-            model=model,
-            tokenizer=tokenizer,
-            train_dataset=dataset,
-            dataset_text_field="text",
-            max_seq_length=args.max_seq_length,
-            dataset_num_proc=2,
-            args=TrainingArguments(
-                per_device_train_batch_size=2,
-                gradient_accumulation_steps=4,
-                warmup_steps=25,
-                num_train_epochs=args.epochs,
-                learning_rate=args.lr,
-                lr_scheduler_type="cosine",
-                weight_decay=0.01,
-                save_strategy="no",
-                bf16=True,
-                logging_steps=10,
-                optim="adamw_8bit",
-                output_dir=temp_training_dir,
-                seed=42,
-            ),
-        )
+    # Use a fixed adapter path next to the output model so the merge step
+    # is reliable on Windows (avoids tempfile locking issues). It is cleaned
+    # up automatically after a successful merge.
+    adapter_path = Path(args.output_model + "_adapter")
+    adapter_path.mkdir(parents=True, exist_ok=True)
 
-        print("Starting baseline training...")
-        trainer.train()
+    trainer = SFTTrainer(
+        model=model,
+        tokenizer=tokenizer,
+        train_dataset=dataset,
+        dataset_text_field="text",
+        max_seq_length=args.max_seq_length,
+        dataset_num_proc=2,
+        args=TrainingArguments(
+            per_device_train_batch_size=2,
+            gradient_accumulation_steps=4,
+            warmup_steps=25,
+            num_train_epochs=args.epochs,
+            learning_rate=args.lr,
+            lr_scheduler_type="cosine",
+            weight_decay=0.01,
+            save_strategy="no",
+            bf16=True,
+            logging_steps=10,
+            optim="adamw_8bit",
+            output_dir=str(adapter_path),
+            seed=42,
+        ),
+    )
 
-        # Save adapter to temporary directory for clean memory merge
-        temp_adapter_path = f"{temp_training_dir}/adapter"
-        model.save_pretrained(temp_adapter_path)
-        tokenizer.save_pretrained(temp_adapter_path)
+    print("Starting baseline training...")
+    trainer.train()
 
-        print("Freeing trainer and optimizer memory from GPU...")
-        del trainer
-        del model
-        gc.collect()
-        torch.cuda.empty_cache()
+    # Save adapter to fixed path before freeing GPU memory
+    print(f"Saving LoRA adapter to {adapter_path}...")
+    model.save_pretrained(str(adapter_path))
+    tokenizer.save_pretrained(str(adapter_path))
 
-        print(f"Merging adapters into standalone 16-bit model: {args.output_model}...")
-        merge_model, merge_tokenizer = FastLanguageModel.from_pretrained(
-            model_name=temp_adapter_path,
-            max_seq_length=args.max_seq_length,
-            load_in_4bit=True,
-        )
-        merge_model.save_pretrained_merged(
-            args.output_model,
-            merge_tokenizer,
-            save_method="merged_16bit",
-        )
-        del merge_model
-        gc.collect()
-        torch.cuda.empty_cache()
+    print("Freeing trainer and optimizer memory from GPU...")
+    del trainer
+    del model
+    gc.collect()
+    torch.cuda.empty_cache()
 
-    print(f"Done! Finalized model saved to {args.output_model} (no temporary adapters or checkpoints retained).")
+    print(f"Merging adapters into standalone 16-bit model: {args.output_model}...")
+    merge_model, merge_tokenizer = FastLanguageModel.from_pretrained(
+        model_name=str(adapter_path),
+        max_seq_length=args.max_seq_length,
+        load_in_4bit=True,
+    )
+    merge_model.save_pretrained_merged(
+        args.output_model,
+        merge_tokenizer,
+        save_method="merged_16bit",
+    )
+    del merge_model
+    gc.collect()
+    torch.cuda.empty_cache()
+
+    print(f"Cleaning up adapter directory: {adapter_path}...")
+    shutil.rmtree(adapter_path, ignore_errors=True)
+
+    print(f"Done! Finalized model saved to {args.output_model} (no adapter or checkpoint dirs retained).")
 
 if __name__ == "__main__":
     main()
