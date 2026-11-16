@@ -1,0 +1,27 @@
+# Environments & Python
+.venv/
+env/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Model weights & Checkpoints (Do not commit large weights to Git)
+*.safetensors
+*.bin
+*.pt
+*.pth
+*.gguf
+qwen-3b-*/
+merged_*/
+outputs*/
+Instruct_*/
+models/
+unsloth_compiled_cache/
+
+# Local cache & intermediate evaluation artifacts
+eval_outputs/
+processed_ml_dataset/
+*.log
+abc.txt
+
