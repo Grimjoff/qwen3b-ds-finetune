@@ -14,50 +14,7 @@ import torch
 from datasets import load_dataset
 from transformers import TextIteratorStreamer
 
-
-def build_ds1000_prompt(raw_prompt: str) -> str:
-    """Places the problem in the user turn and prefills the code context into the assistant turn."""
-    if "\nA:\n" in raw_prompt:
-        problem_part, code_part = raw_prompt.split("\nA:\n", 1)
-    elif "<code>" in raw_prompt:
-        idx = raw_prompt.index("<code>")
-        problem_part, code_part = raw_prompt[:idx], raw_prompt[idx:]
-    else:
-        problem_part, code_part = raw_prompt, ""
-
-    # Strip trailing <code> tag after BEGIN SOLUTION so the model outputs raw Python
-    code_part = re.sub(r"BEGIN SOLUTION\s*<code>\s*$", "BEGIN SOLUTION\n", code_part.strip())
-
-    return (
-        f"<|im_start|>system\nYou are an expert Python data science assistant. "
-        f"Continue the code directly after BEGIN SOLUTION. Output only executable Python code.<|im_end|>\n"
-        f"<|im_start|>user\n{problem_part.strip()}<|im_end|>\n"
-        f"<|im_start|>assistant\n{code_part}\n"
-    )
-
-
-def extract_solution(text: str) -> str:
-    """Cleans markdown fences, stray backticks, <code> tags, placeholder ellipses, and outer indentation."""
-    if "BEGIN SOLUTION" in text:
-        text = text.split("BEGIN SOLUTION")[-1]
-    if "END SOLUTION" in text:
-        text = text.split("END SOLUTION")[0]
-
-    md_match = re.search(r"```(?:python)?\s*(.*?)\s*```", text, re.DOTALL)
-    if md_match:
-        text = md_match.group(1)
-
-    text = re.sub(r"^\s*```(?:python)?\s*", "", text)
-    text = re.sub(r"\s*```\s*$", "", text)
-    text = re.sub(r"</?code>", "", text)
-
-    lines = [
-        line for line in text.splitlines()
-        if not re.match(r"^\s*[A-Za-z_]\w*\s*=\s*\.\s*\.\s*\.\s*(?:#.*)?$", line)
-    ]
-
-    cleaned = "\n".join(lines).strip("\r\n")
-    return textwrap.dedent(cleaned).strip()
+from ds1000_common import build_ds1000_prompt, extract_solution, fit_solution_to_context
 
 
 def classify_error(status: str, stderr_text: str) -> str:
@@ -404,6 +361,7 @@ def generate_benchmark_report(
         "## Evaluation Methodology",
         "- **Evaluation Split**: Unseen `test[0:150]` of `xlangai/DS-1000` (zero overlap with training set).",
         "- **Prompting**: ChatML `<|im_start|>user ... <|im_end|><|im_start|>assistant` with problem code context prefilled directly before `BEGIN SOLUTION`.",
+        "- **Precision**: Models are loaded in 16-bit (pass `--load_in_4bit` for 4-bit). Solutions are re-indented to fit the `[insert]` slot of DS-1000 `def f(...)` problems.",
         "- **Execution Testing**: Code verified against original DS-1000 test cases with strict assertion checks.",
         "- **Telemetry**: Real-time TTFT and tok/s tracked via `TextIteratorStreamer` with explicit `<|im_end|>` termination.",
         "",
@@ -419,12 +377,13 @@ def benchmark_ds1000(
     split_range=(0, 150),
     max_new_tokens: int = 256,
     baseline_path: Path | None = None,
+    load_in_4bit: bool = False,
 ):
     print(f"Loading model: {model_path}...")
     model, tokenizer = FastLanguageModel.from_pretrained(
         model_name=model_path,
         max_seq_length=2048,
-        load_in_4bit=True,
+        load_in_4bit=load_in_4bit,
     )
     FastLanguageModel.for_inference(model)
 
@@ -509,7 +468,7 @@ def benchmark_ds1000(
             base_toks = base_tokens_map[problem_id]
             token_delta_pct = round(((tokens - base_toks) / base_toks) * 100, 2)
 
-        solution = extract_solution(raw_output)
+        solution = fit_solution_to_context(extract_solution(raw_output), row["code_context"])
         file_prefix = f"{i+1:03d}_{lib}_p{problem_id}"
         passed, status, error_type = run_ds1000_test(
             prompt_text=row["prompt"],
@@ -575,6 +534,7 @@ if __name__ == "__main__":
     parser.add_argument("--start", type=int, default=0, help="Starting index in the DS-1000 test split")
     parser.add_argument("--max_new_tokens", type=int, default=256, help="Maximum new tokens to generate")
     parser.add_argument("--baseline", type=str, default=None, help="Path to baseline benchmark JSON for token comparison")
+    parser.add_argument("--load_in_4bit", action="store_true", help="Load model in 4-bit (default: 16-bit, as shipped)")
     parser.add_argument("--generate_report", action="store_true", help="Only generate BENCHMARK.md from existing JSON files")
     args = parser.parse_args()
 
@@ -594,4 +554,5 @@ if __name__ == "__main__":
             split_range=(args.start, args.start + args.limit),
             max_new_tokens=args.max_new_tokens,
             baseline_path=base_path,
+            load_in_4bit=args.load_in_4bit,
         )

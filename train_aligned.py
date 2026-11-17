@@ -11,6 +11,7 @@ from pathlib import Path
 from datasets import Dataset, load_dataset, load_from_disk
 from trl import SFTTrainer
 from transformers import TrainingArguments
+from ds1000_common import build_ds1000_example
 
 def clean_code_solution(text: str) -> str:
     """Cleans markdown fences, stray backticks, <code> tags, and conversational prose."""
@@ -44,27 +45,6 @@ def clean_code_solution(text: str) -> str:
 
     cleaned = "\n".join(cleaned_lines).strip()
     return textwrap.dedent(cleaned).strip()
-
-
-def build_ds1000_prompt(raw_prompt: str) -> str:
-    """Places the problem in the user turn and prefills the code context into the assistant turn."""
-    if "\nA:\n" in raw_prompt:
-        problem_part, code_part = raw_prompt.split("\nA:\n", 1)
-    elif "<code>" in raw_prompt:
-        idx = raw_prompt.index("<code>")
-        problem_part, code_part = raw_prompt[:idx], raw_prompt[idx:]
-    else:
-        problem_part, code_part = raw_prompt, ""
-
-    code_part = re.sub(r"BEGIN SOLUTION\s*<code>\s*$", "BEGIN SOLUTION\n", code_part.strip())
-
-    return (
-        f"<|im_start|>system\nYou are an expert Python data science assistant. "
-        f"Continue the code directly after BEGIN SOLUTION. Output only executable Python code.<|im_end|>\n"
-        f"<|im_start|>user\n{problem_part.strip()}<|im_end|>\n"
-        f"<|im_start|>assistant\n{code_part}\n"
-    )
-
 
 def curate_dataset(dataset_path: str = "./processed_ml_dataset"):
     print(f"Loading local dataset from {dataset_path}...")
@@ -111,12 +91,7 @@ def curate_dataset(dataset_path: str = "./processed_ml_dataset"):
     ds1000 = load_dataset("xlangai/DS-1000", split="test")
     ds1000_train_slice = ds1000.select(range(150, 550))
 
-    ds1000_examples = []
-    for row in ds1000_train_slice:
-        prompt_prefix = build_ds1000_prompt(row["prompt"])
-        ref_code = textwrap.dedent(row["reference_code"]).strip()
-        full_text = f"{prompt_prefix}{ref_code}<|im_end|>"
-        ds1000_examples.append(full_text)
+    ds1000_examples = [build_ds1000_example(row) for row in ds1000_train_slice]
 
     print(f"Prepared {len(ds1000_examples)} DS-1000 non-overlapping training examples.")
 
