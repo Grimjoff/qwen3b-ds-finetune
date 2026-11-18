@@ -309,6 +309,18 @@ def save_benchmark_json(
     return run_path
 
 
+def _reference_check_line() -> str:
+    """Methodology bullet from `scripts/check_references.py` output (full 1000-problem run)."""
+    path = Path(__file__).resolve().parent / "reference_check.json"
+    try:
+        d = json.loads(path.read_text(encoding="utf-8"))
+        return (f"- **Harness validation**: the unmodified DS-1000 reference solutions run through the same "
+                f"extract/fit/execute path as model outputs: **{d['passed']}/{d['total']} pass** "
+                f"(checked {d['date']}; `scripts/check_references.py`), so the harness itself caps no model's score.")
+    except (OSError, KeyError, ValueError):
+        return "- **Harness validation**: not yet run (`python scripts/check_references.py`)."
+
+
 def generate_benchmark_report(
     eval_results_dir: Path = Path("eval_results"),
     output_md_path: Path = Path("BENCHMARK.md"),
@@ -439,6 +451,7 @@ def generate_benchmark_report(
         "each problem in its own process and temp working dir, using a Python 3.10 interpreter pinned to the official "
         "DS-1000 library versions (pandas 1.5.3, numpy 1.26.4, ...; see `requirements-exec.txt`). "
         "Interpreter and library versions are recorded in each result JSON (`metadata.exec_env`).",
+        _reference_check_line(),
         "- **Telemetry**: Real-time TTFT and tok/s tracked via `TextIteratorStreamer` with explicit `<|im_end|>` termination.",
         "",
         f"*Report generated automatically on {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}.*",

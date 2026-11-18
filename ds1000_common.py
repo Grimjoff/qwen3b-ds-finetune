@@ -52,7 +52,17 @@ def extract_solution(text: str) -> str:
     if "BEGIN SOLUTION" in text:
         text = text.split("BEGIN SOLUTION")[-1]
     if "END SOLUTION" in text:
-        text = text.split("END SOLUTION")[0]
+        head, tail = text.split("END SOLUTION", 1)
+        head = re.sub(r"[ \t]*#*[ \t]*$", "", head)  # rest of the marker line (`    ### `)
+        # Some references continue after the marker with the `return` the slot needs
+        # (`### END SOLUTION`, a commented `# return result`, then `    return result`).
+        # Keep such a tail; anything else after the marker is model chatter and is cut.
+        tail_code = [l for l in tail.splitlines()
+                     if l.strip() and not l.lstrip().startswith("#")]
+        if tail_code and all(re.match(r"\s*return\b", l) for l in tail_code):
+            text = head.rstrip() + "\n" + "\n".join(tail_code)
+        else:
+            text = head
 
     md_match = re.search(r"```(?:python)?\s*(.*?)\s*```", text, re.DOTALL)
     if md_match:
@@ -74,22 +84,24 @@ def extract_solution(text: str) -> str:
 def fit_solution_to_context(solution: str, code_context: str) -> str:
     """Re-indent an extracted (dedented) solution so it fits where DS-1000 substitutes `[insert]`.
 
-    Some problems use `def f(...)` followed by `[insert]` with `[insert]` at column 0, so the
-    solution must carry its own 4-space body indentation. Others place `[insert]`
-    on an already-indented line; the template supplies the first line's indent only.
+    Only the `[insert]` slot decides the added indentation; the solution's own relative
+    indentation is never changed (except the narrow first-line repair below).
+    - `[insert]` on an indented line: the template supplies the first line's indent, later lines get it.
+    - `[insert]` at column 0 after a line ending in `:` (`def f(...):`): body gets that line's indent + 4.
+    - `[insert]` at column 0 after an indented non-header line (`    threshold = 0.75`): same indent,
+      unless that line ends its block (`return ...`), then no indent.
     """
-    # If the first line lost its indent (whitespace stripped upstream) but the rest kept a
-    # uniform one, and the first line doesn't open a block, dedent the rest to match it.
+    # Repair for a stripped first line: "x = 1\n    y = 2\n    z = 3" (first line lost its indent
+    # upstream, the rest kept one uniform indent). Only when no line opens a block, so real
+    # structure ("import x\ndef g():\n    body", "for ...:\n    body") is never flattened.
     sol_lines = solution.splitlines()
-    if len(sol_lines) > 1 and not sol_lines[0].startswith((" ", "\t")) \
-            and not sol_lines[0].rstrip().endswith(":"):
-        rest = sol_lines[1:]
-        indented = [r for r in rest if r.strip() and r.startswith((" ", "\t"))]
-        if indented:
-            cut = min(len(r) - len(r.lstrip()) for r in indented)
-            rest = [r[cut:] if r.strip() and r.startswith((" ", "\t")) else r for r in rest]
-            if all(not r.startswith((" ", "\t")) for r in rest if r.strip()):
-                solution = "\n".join([sol_lines[0]] + rest)
+    if len(sol_lines) > 1 and not sol_lines[0].startswith((" ", "\t")):
+        rest = [r for r in sol_lines[1:] if r.strip()]
+        indents = {len(r) - len(r.lstrip()) for r in rest}
+        if (rest and len(indents) == 1 and 0 not in indents
+                and not any(l.rstrip().endswith(":") for l in sol_lines)):
+            cut = indents.pop()
+            solution = "\n".join([sol_lines[0]] + [r[cut:] if r.strip() else r for r in sol_lines[1:]])
 
     lines = code_context.splitlines()
     for idx, line in enumerate(lines):
@@ -100,8 +112,12 @@ def fit_solution_to_context(solution: str, code_context: str) -> str:
             first, *rest = solution.splitlines() or [""]
             return "\n".join([first] + [lead + r if r.strip() else r for r in rest])
         prev = next((l for l in reversed(lines[:idx]) if l.strip()), "")
+        base = prev[: len(prev) - len(prev.lstrip())]
         if prev.rstrip().endswith(":"):  # e.g. `def f(df=example_df):`
-            base = prev[: len(prev) - len(prev.lstrip())] + "    "
+            base += "    "
+        elif re.match(r"\s*(return|raise|pass|break|continue)\b", prev):
+            base = ""  # previous block just ended (a helper def ending in `return ...`)
+        if base:
             return "\n".join(base + r if r.strip() else r for r in solution.splitlines())
         break
     return solution
