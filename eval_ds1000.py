@@ -19,19 +19,44 @@ from transformers import TextIteratorStreamer
 from ds1000_common import build_ds1000_prompt, extract_solution, fit_solution_to_context
 
 
-def classify_error(status: str, stderr_text: str) -> str:
-    """Classifies execution failure into structured error categories."""
+_EXC_LINE = re.compile(r"^([A-Za-z_]\w*(?:\.\w+)*)(:|$)")
+_EXC_NAME = re.compile(r"^[\w.]*(Error|Exception|Exit|Interrupt|Warning|Iteration)$")
+SYNTAX_EXCEPTIONS = {"SyntaxError", "IndentationError", "TabError"}
+
+
+def parse_exception_type(stderr_text: str) -> str:
+    """Exception class of a Python traceback (its last line, e.g. `KeyError: 'a'` -> `KeyError`).
+
+    Scans upwards to the last line that looks like `<Name>Error|Exception|...: msg`, so a log line printed
+    after the traceback doesn't hide it. Returns "UNKNOWN" if none.
+    """
+    lines = [ln.strip() for ln in stderr_text.strip().splitlines() if ln.strip()]
+    if not lines:
+        return "UNKNOWN"
+    for ln in reversed(lines):
+        m = _EXC_LINE.match(ln)
+        if m and _EXC_NAME.match(m.group(1)):
+            return m.group(1)
+    return "UNKNOWN"
+
+
+def classify_error(status: str, stderr_text: str) -> tuple[str, str]:
+    """Classify a test run into (category, exception_type).
+
+    category: NONE | TIMEOUT | SYNTAX_ERROR (SyntaxError/IndentationError/TabError) |
+    ASSERTION_ERROR (wrong answer) | RUNTIME_ERROR (any other exception, or no traceback at all).
+    exception_type is the raw exception class, "TIMEOUT" or "NONE".
+    """
     if status == "PASS":
-        return "NONE"
+        return "NONE", "NONE"
     if status == "TIMEOUT":
-        return "TIMEOUT"
-    if "SyntaxError" in stderr_text:
-        return "SYNTAX_ERROR"
-    if "AssertionError" in stderr_text:
-        return "ASSERTION_ERROR"
-    if any(err in stderr_text for err in ["KeyError", "AttributeError", "TypeError", "ValueError", "IndexError", "NameError", "ImportError"]):
-        return "RUNTIME_ERROR"
-    return "OTHER_ERROR"
+        return "TIMEOUT", "TIMEOUT"
+    exc = parse_exception_type(stderr_text)
+    if exc.rsplit(".", 1)[-1] in SYNTAX_EXCEPTIONS:
+        return "SYNTAX_ERROR", exc
+    if exc.rsplit(".", 1)[-1] == "AssertionError":
+        return "ASSERTION_ERROR", exc
+    return "RUNTIME_ERROR", exc
 
 
 # --- Execution environment -------------------------------------------------------------------
@@ -110,11 +135,11 @@ def run_ds1000_test(
     file_prefix: str,
     exec_python: Path,
     timeout: int = 60,
-) -> tuple[bool, str, str]:
+) -> tuple[bool, str, str, str]:
     """Writes a self-contained test script (prompt, solution preview, DS-1000 grader) and runs it
     in `exec_python`, in a fresh temporary working directory (some tests write files, e.g. plots).
     Failure tracebacks are appended to the saved script.
-    Returns: (passed, status_msg, error_type)
+    Returns: (passed, status_msg, error_type, exception_type)
     """
     save_dir = save_dir.resolve()
     save_dir.mkdir(parents=True, exist_ok=True)
@@ -157,11 +182,11 @@ if __name__ == "__main__":
             )
         except subprocess.TimeoutExpired:
             script_path.replace(save_dir / f"{file_prefix}_TIMEOUT.py")
-            return False, "TIMEOUT", "TIMEOUT"
+            return False, "TIMEOUT", "TIMEOUT", "TIMEOUT"
 
     if res.returncode == 0:
         script_path.replace(save_dir / f"{file_prefix}_PASS.py")
-        return True, "PASS", "NONE"
+        return True, "PASS", "NONE", "NONE"
 
     err_block = "\n\n# === FAILURE TRACEBACK ===\n" + "\n".join(
         f"# {line}" for line in res.stderr.strip().splitlines()
@@ -170,9 +195,9 @@ if __name__ == "__main__":
 
     err_lines = res.stderr.strip().splitlines()
     err_msg = err_lines[-1] if err_lines else "FAIL"
-    err_type = classify_error("FAIL", res.stderr)
+    err_type, exc_type = classify_error("FAIL", res.stderr)
     script_path.replace(save_dir / f"{file_prefix}_FAIL.py")
-    return False, err_msg, err_type
+    return False, err_msg, err_type, exc_type
 
 
 def load_baseline_token_map(baseline_path: Path | None) -> dict[int, int]:
@@ -223,6 +248,12 @@ def save_benchmark_json(
         etype = r.get("error_type", "NONE")
         if etype in error_counts:
             error_counts[etype] += 1
+    exception_counts: dict[str, int] = {}
+    for r in results:
+        exc = r.get("exception_type")
+        if exc and exc != "NONE":
+            exception_counts[exc] = exception_counts.get(exc, 0) + 1
+    exception_counts = dict(sorted(exception_counts.items(), key=lambda kv: (-kv[1], kv[0])))
 
     # Stop conditions
     stopped_by_eos_cnt = sum(1 for r in results if r.get("stop_reason") == "EOS_TOKEN")
@@ -289,6 +320,7 @@ def save_benchmark_json(
             "natural_stop_rate_pct": round(natural_stop_rate, 1),
             "peak_vram_mb": round(peak_vram_mb, 1),
             "error_taxonomy": error_counts,
+            "exception_types": exception_counts,
         },
         "per_library": per_library,
         "passed_problems": [r["problem_id"] for r in results if r["passed"]],
@@ -423,6 +455,19 @@ def generate_benchmark_report(
         lines.append(
             f"| `{tag}` | {tax.get('SYNTAX_ERROR', 0)} | {tax.get('ASSERTION_ERROR', 0)} | {tax.get('RUNTIME_ERROR', 0)} | {tax.get('TIMEOUT', 0)} | {nat_stop} |"
         )
+
+    # Top raw exception types (runs from before P0.4 have no `exception_types`)
+    lines.extend([
+        "",
+        "### Top exception types (failed tests)",
+        "",
+        "| Model | Top exception types |",
+        "| :--- | :--- |",
+    ])
+    for run in sorted_models:
+        exc = run["summary"].get("exception_types")
+        top = ", ".join(f"{k} ({v})" for k, v in list(exc.items())[:5]) if exc else "n/a"
+        lines.append(f"| `{run['metadata']['model_tag']}` | {top} |")
 
     # Per-Library Table
     lines.extend([
@@ -568,7 +613,7 @@ def benchmark_ds1000(
 
         solution = fit_solution_to_context(extract_solution(raw_output), row["code_context"])
         file_prefix = f"{i+1:03d}_{lib}_p{problem_id}"
-        passed, status, error_type = run_ds1000_test(
+        passed, status, error_type, exception_type = run_ds1000_test(
             prompt_text=row["prompt"],
             code_context=row["code_context"],
             solution=solution,
@@ -586,6 +631,7 @@ def benchmark_ds1000(
             "passed": passed,
             "status": status,
             "error_type": error_type,
+            "exception_type": exception_type,
             "prompt_tokens": prompt_len,
             "generated_tokens": tokens,
             "stop_reason": stop_reason,
