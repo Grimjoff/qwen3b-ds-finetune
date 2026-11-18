@@ -18,6 +18,12 @@ from transformers import TextIteratorStreamer
 
 from ds1000_common import build_ds1000_prompt, extract_solution, fit_solution_to_context
 from splits import SPLIT_PATH, fold_indices
+from stats import compare_runs, describe_protocol, protocol_key, wilson_ci
+
+# Bump on any change that can alter a verdict (extract/fit/exec harness). Runs are only compared in the
+# report when they share it (P1.2). Legacy runs have none and are shown but never compared.
+HARNESS_VERSION = "2026-11-18-p0"
+BASE_TAG = "Qwen2.5-3B-Instruct"
 
 
 _EXC_LINE = re.compile(r"^([A-Za-z_]\w*(?:\.\w+)*)(:|$)")
@@ -321,6 +327,16 @@ def save_benchmark_json(
         for lib, d in lib_data.items()
     }
 
+    ptype_data: dict[str, dict] = {}
+    for r in results:
+        if r.get("perturbation_type"):
+            d = ptype_data.setdefault(r["perturbation_type"], {"passed": 0, "total": 0})
+            d["total"] += 1
+            d["passed"] += bool(r["passed"])
+    per_perturbation = {
+        t: {**d, "pass_rate_pct": round(d["passed"] / d["total"] * 100, 2)} for t, d in sorted(ptype_data.items())
+    }
+
     benchmark_record = {
         "metadata": {
             "mode": "accuracy",
@@ -333,6 +349,7 @@ def save_benchmark_json(
             "gpu_device": _gpu_name(),
             "baseline_compared": str(baseline_path) if baseline_path else None,
             "exec_env": exec_env,
+            "harness_version": HARNESS_VERSION,
             **(extra_metadata or {}),
         },
         "summary": {
@@ -348,6 +365,7 @@ def save_benchmark_json(
             "exception_types": exception_counts,
         },
         "per_library": per_library,
+        "per_perturbation_type": per_perturbation,
         "passed_problems": [r["problem_id"] for r in results if r["passed"]],
         "failed_problems": [r["problem_id"] for r in results if not r["passed"]],
         "tasks": results,
@@ -436,6 +454,78 @@ def _latest_runs(directory: Path, glob: str = "*.json") -> list[dict]:
     return list(runs.values())
 
 
+def _fmt_ci(passed: int, total: int) -> str:
+    lo, hi = wilson_ci(passed, total)
+    return f"[{lo:.1f}, {hi:.1f}]"
+
+
+def _stats_sections(sorted_models: list[dict]) -> list[str]:
+    """Paired comparison vs the base model (only among runs sharing split + harness version + exec env),
+    and breakdown by perturbation type."""
+    lines = ["", "## Comparison vs Base Model (paired, problem by problem)", ""]
+    groups: dict[tuple, list[dict]] = {}
+    excluded = []
+    for run in sorted_models:
+        key = protocol_key(run["metadata"])
+        if key is None:
+            excluded.append(run["metadata"]["model_tag"])
+        else:
+            groups.setdefault(key, []).append(run)
+
+    lines.append("> Only runs with the same split, harness version and exec env are compared. "
+                 "`p` = exact two-sided McNemar test on the discordant problems; the difference CI is a "
+                 "paired bootstrap (10k resamples) in percentage points. 95% CIs in the leaderboard are Wilson intervals.")
+    lines.append("")
+    if excluded:
+        lines.append("Excluded (legacy runs without split/harness metadata, not comparable): "
+                     + ", ".join(f"`{t}`" for t in sorted(excluded)) + ".")
+        lines.append("")
+    if not groups:
+        lines.append("No comparable runs yet.")
+        lines.append("")
+    for key, runs in groups.items():
+        lines.append(f"**Protocol:** {describe_protocol(key)}")
+        lines.append("")
+        base = next((r for r in runs if r["metadata"]["model_tag"] == BASE_TAG), None)
+        if base is None:
+            lines.append(f"No `{BASE_TAG}` run under this protocol, so no comparison is possible.")
+            lines.append("")
+            continue
+        lines.extend([
+            "| Model | Pass@1 (%) | 95% CI | Both | Only model | Only base | McNemar p | Δ vs base (pp) [95% CI] |",
+            "| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |",
+        ])
+        for run in runs:
+            s = run["summary"]
+            ci = _fmt_ci(s["passed_count"], s["total_count"])
+            if run is base:
+                lines.append(f"| `{BASE_TAG}` (base) | {s['pass_at_1_pct']:.1f} | {ci} | – | – | – | – | – |")
+                continue
+            c = compare_runs(run["tasks"], base["tasks"])
+            sig = " *" if c["mcnemar_p"] < 0.05 else ""
+            lines.append(
+                f"| `{run['metadata']['model_tag']}` | {s['pass_at_1_pct']:.1f} | {ci} | {c['both']} "
+                f"| {c['only_a']} | {c['only_b']} | {c['mcnemar_p']:.3f}{sig} "
+                f"| {c['diff_pp']:+.1f} [{c['diff_lo']:+.1f}, {c['diff_hi']:+.1f}] |")
+        lines.extend(["", "`*` = p < 0.05 (no multiple-comparison correction).", ""])
+
+    lines.extend(["## Performance by Perturbation Type", "",
+                  "> Origin = the original problem; Surface/Semantic = light rewrites; Difficult-Rewrite = "
+                  "substantially changed. A gap between Origin and Difficult-Rewrite separates memorizing from generalizing. "
+                  "Small cells (n < 30) are very noisy.", "",
+                  "| Model | Perturbation type | Pass@1 (%) | 95% CI | Solved / Total |",
+                  "| :--- | :--- | :---: | :---: | :---: |"])
+    any_row = False
+    for run in sorted_models:
+        for ptype, d in run.get("per_perturbation_type", {}).items():
+            any_row = True
+            lines.append(f"| `{run['metadata']['model_tag']}` | {ptype} | {d['pass_rate_pct']:.1f}% "
+                         f"| {_fmt_ci(d['passed'], d['total'])} | {d['passed']}/{d['total']} |")
+    if not any_row:
+        lines.append("| n/a (runs predate P1.2; re-run or `--rescore`) | | | | |")
+    return lines
+
+
 def generate_benchmark_report(
     eval_results_dir: Path = Path("eval_results"),
     output_md_path: Path = Path("BENCHMARK.md"),
@@ -458,10 +548,10 @@ def generate_benchmark_report(
         "> Automated benchmark evaluation on DS-1000. Accuracy and latency are measured separately.",
         "> Harness constraints: `max_new_tokens=256`, greedy decoding, explicit `<|im_end|>` termination, tests executed in the pinned DS-1000 environment (`requirements-exec.txt`).",
         "",
-        "## Accuracy Leaderboard (Unseen Split)",
+        "## Accuracy Leaderboard",
         "",
-        "| Model | Precision | Pass@1 (%) | Solved / Total | Avg Tokens | Token Δ vs Base | Natural Stop % | Last Evaluated |",
-        "| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :--- |",
+        "| Model | Precision | Pass@1 (%) | 95% CI (Wilson) | Solved / Total | Avg Tokens | Token Δ vs Base | Natural Stop % | Harness | Last Evaluated |",
+        "| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :--- |",
     ]
 
     for run in sorted_models:
@@ -479,12 +569,18 @@ def generate_benchmark_report(
             f"| **`{meta['model_tag']}`** "
             f"| {meta.get('precision', 'n/a')} "
             f"| **{summ['pass_at_1_pct']:.1f}%** "
+            f"| {_fmt_ci(summ['passed_count'], summ['total_count'])} "
             f"| {summ['passed_count']}/{summ['total_count']} "
             f"| {summ.get('avg_generated_tokens', 0.0):.1f} "
             f"| {token_delta_str} "
             f"| {summ.get('natural_stop_rate_pct', 0.0):.1f}% "
+            f"| {meta.get('harness_version', 'legacy')} "
             f"| {ts_display} |"
         )
+    lines.extend(["", "> Rows are sorted by point estimate, but differences of a few problems are within the CIs "
+                  "(see the paired comparison below). `legacy` harness = old results, not comparable."])
+
+    lines.extend(_stats_sections(sorted_models))
 
     # Latency table (separate protocol: fixed subset, batch size 1, warmup)
     lines.extend(["", "## Latency (fixed subset, batch size 1)", ""])
@@ -728,6 +824,8 @@ def eval_accuracy(
             "dataset_index": idx,
             "problem_id": problem_id,
             "library": row["metadata"]["library"],
+            "perturbation_type": row["metadata"].get("perturbation_type"),
+            "perturbation_origin_id": row["metadata"].get("perturbation_origin_id"),
             "prompt_tokens": g["prompt_tokens"],
             "generated_tokens": toks,
             "stop_reason": g["stop_reason"],
@@ -782,6 +880,9 @@ def rescore(json_path: Path, exec_python: Path | None = None, exec_timeout: int 
                              f"{t['problem_id']} ({t['library']}) != dataset {r['metadata'].get('problem_id')}")
 
     tasks = [dict(t) for t in old_tasks]
+    for t, r in zip(tasks, rows):
+        t["perturbation_type"] = r["metadata"].get("perturbation_type")
+        t["perturbation_origin_id"] = r["metadata"].get("perturbation_origin_id")
     output_dir = Path("eval_outputs") / meta["model_tag"]
     score_rows(rows, tasks, output_dir, exec_python, exec_timeout, workers)
 
