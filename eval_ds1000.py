@@ -16,9 +16,9 @@ import torch
 from datasets import load_dataset
 from transformers import TextIteratorStreamer
 
-from ds1000_common import build_ds1000_prompt, extract_solution, fit_solution_to_context, select_shots
-from splits import SPLIT_PATH, fold_indices, other_fold
-from stats import compare_runs, describe_protocol, protocol_key, wilson_ci
+from modelquant.ds1000_common import build_ds1000_prompt, extract_solution, fit_solution_to_context, select_shots
+from modelquant.splits import SPLIT_PATH, fold_indices, other_fold
+from modelquant.stats import compare_runs, describe_protocol, protocol_key, wilson_ci
 
 # Bump on any change that can alter a verdict (extract/fit/exec harness). Runs are only compared in the
 # report when they share it (P1.2). Legacy runs have none and are shown but never compared.
@@ -425,7 +425,7 @@ def save_latency_json(
 
 def _reference_check_line() -> str:
     """Methodology bullet from `scripts/check_references.py` output (full 1000-problem run)."""
-    path = Path(__file__).resolve().parent / "reference_check.json"
+    path = Path(__file__).resolve().parent / "eval_results" / "reference_check.json"
     try:
         d = json.loads(path.read_text(encoding="utf-8"))
         return (f"- **Harness validation**: the unmodified DS-1000 reference solutions run through the same "

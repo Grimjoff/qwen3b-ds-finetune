@@ -1,34 +1,40 @@
 """General-coding regression check (P1.4): HumanEval+ and MBPP+ via evalplus, greedy.
 
-Two stages, because evalplus' sandbox needs Linux (resource/signal) while generation runs fine on Windows:
+Stages (evalplus' sandbox needs Linux; generation and sanitizing run anywhere):
 
   1. generate  (GPU, any OS):   python eval_general.py --model <path-or-hf-name> [--tag NAME]
-     -> eval_results/general/<tag>/{humaneval,mbpp}_samples.jsonl
-     and, if evalplus can run here (Linux/WSL/Kaggle), scores immediately.
-  2. score     (Linux/WSL/Kaggle): python eval_general.py --score eval_results/general/<tag>
-     -> eval_results/general/<tag>/results.json
+     -> eval_results/general/<tag>/{humaneval,mbpp}_samples.jsonl (sanitized) and sanitizes immediately.
+        Scores too if evalplus can run here (Linux/WSL/Kaggle).
+  2. sanitize  (any OS, no GPU; idempotent):  python eval_general.py --sanitize eval_results/general/<tag>
+     -> solution = evalplus.sanitize(raw) cut to the entry point (primary, "capability"),
+        raw_solution = the completion as generated; also writes *_samples_raw.jsonl ("behaviour as run").
+  3. score     (Linux/Docker/WSL/Kaggle):     python eval_general.py --score eval_results/general/<tag>
+     -> results.json with `results` (sanitized) and `results_raw`, incl. per-task pass flags for paired tests.
+        Windows: scripts/score_general_docker.ps1 <dir> runs this inside the ganler/evalplus image.
 
-  Report: python eval_general.py --report   -> prints a markdown table (base vs fine-tunes) and writes
-  eval_results/general/GENERAL.md
+  Report: python eval_general.py --report [--base TAG]  -> sanitized + raw tables, truncation counts, paired
+  McNemar vs the base run (per dataset and pooled), writes eval_results/general/GENERAL.md
 
 Pip: `pip install evalplus`. Prompts use the model's default chat template (no DS-1000 system prompt), so
 every model is asked the same thing. pass@1 is reported for the base tests ("HumanEval", "MBPP") and for
 the extended tests ("HumanEval+", "MBPP+").
 """
+from __future__ import annotations
+
 import argparse
 from datetime import datetime
 import json
 import platform
-import re
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 OUT_ROOT = Path("eval_results/general")
 DATASETS = {"humaneval": "HumanEval", "mbpp": "MBPP"}
 INSTRUCTION = "Please provide a self-contained Python script that solves the following problem in a markdown code block:"
 RESPONSE_PREFIX = "Below is a Python script with a self-contained function that solves the problem and passes corresponding tests:"
-HARNESS_VERSION = "general-2026-11-18"
+HARNESS_VERSION = "general-2026-11-19"
 
 
 def load_problems(name: str) -> dict:
@@ -50,6 +56,28 @@ def extract_code(completion: str) -> str:
     return completion.split("```")[0].strip("\n") + "\n"
 
 
+def sanitize_samples(out_dir: Path) -> None:
+    """Sanitize every *_samples.jsonl in place (solution <- sanitized, raw_solution kept) and write a
+    *_samples_raw.jsonl next to it. Idempotent: always re-derives from raw_solution when present."""
+    from evalplus.sanitize import sanitize
+    for name in DATASETS:
+        path = out_dir / f"{name}_samples.jsonl"
+        if not path.exists():
+            continue
+        problems = load_problems(name)
+        rows = [json.loads(l) for l in path.read_text(encoding="utf-8").splitlines() if l.strip()]
+        empty = 0
+        for r in rows:
+            r.setdefault("raw_solution", r["solution"])
+            r["solution"] = sanitize(r["raw_solution"], problems[r["task_id"]]["entry_point"])
+            empty += not r["solution"].strip()
+        with open(path, "w", encoding="utf-8") as f:
+            f.writelines(json.dumps(r) + "\n" for r in rows)
+        with open(out_dir / f"{name}_samples_raw.jsonl", "w", encoding="utf-8") as f:
+            f.writelines(json.dumps({"task_id": r["task_id"], "solution": r["raw_solution"]}) + "\n" for r in rows)
+        print(f"[{name}] sanitized {len(rows)} samples ({empty} empty after sanitizing)")
+
+
 def generate(args) -> Path:
     from eval_ds1000 import load_model, generate_batched  # imports unsloth first (must precede transformers)
     out_dir = OUT_ROOT / (args.tag or Path(args.model.rstrip("/\\")).name)
@@ -59,6 +87,7 @@ def generate(args) -> Path:
     meta = {"model": args.model, "tag": out_dir.name, "precision": "4bit" if args.load_in_4bit else "16bit",
             "max_new_tokens": args.max_new_tokens, "harness_version": HARNESS_VERSION,
             "timestamp": datetime.now().isoformat(timespec="seconds"), "datasets": {}}
+    t_start = time.time()
     for name in args.datasets:
         problems = load_problems(name)
         ids = list(problems)[: args.limit]
@@ -70,59 +99,111 @@ def generate(args) -> Path:
                 f.write(json.dumps({"task_id": t, "solution": extract_code(o["raw_output"]),
                                     "stop_reason": o["stop_reason"]}) + "\n")
         meta["datasets"][name] = {"n": len(ids), "truncated": sum(o["stop_reason"] == "MAX_TOKENS" for o in outs)}
+    meta["generation_seconds"] = round(time.time() - t_start, 1)
     (out_dir / "meta.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
+    sanitize_samples(out_dir)
     return out_dir
 
 
-def score(out_dir: Path) -> dict | None:
-    """Run evalplus on every *_samples.jsonl in out_dir and write results.json. Needs Linux."""
-    if platform.system() == "Windows":
-        print(f"evalplus' sandbox needs Linux. Copy {out_dir} to WSL/Kaggle and run:\n"
-              f"  python eval_general.py --score {out_dir}")
-        return None
-    meta_path = out_dir / "meta.json"
-    meta = json.loads(meta_path.read_text(encoding="utf-8")) if meta_path.exists() else {"tag": out_dir.name}
+def _score_variant(out_dir: Path, suffix: str) -> dict:
+    """Run evalplus on {name}_samples{suffix}.jsonl for every dataset present."""
     results = {}
     for name in DATASETS:
-        samples = out_dir / f"{name}_samples.jsonl"
+        samples = out_dir / f"{name}_samples{suffix}.jsonl"
         if not samples.exists():
             continue
         subprocess.run([sys.executable, "-m", "evalplus.evaluate", "--dataset", name,
                         "--samples", str(samples), "--i-just-wanna-run"], check=True)
-        raw = json.loads((out_dir / f"{name}_samples_eval_results.json").read_text(encoding="utf-8"))["eval"]
-        n = len(raw)
-        # greedy => one sample per task; "pass" means status == "pass"
-        base = sum(r[0]["base_status"] == "pass" for r in raw.values())
-        plus = sum(r[0]["base_status"] == "pass" and r[0]["plus_status"] == "pass" for r in raw.values())
-        results[name] = {"n": n, "base_pass": base, "plus_pass": plus}
-    meta["results"] = results
-    (out_dir / "results.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
-    for name, r in results.items():
-        print(f"{DATASETS[name]}: {100*r['base_pass']/r['n']:.1f}%  {DATASETS[name]}+: {100*r['plus_pass']/r['n']:.1f}%")
+        raw = json.loads((out_dir / f"{name}_samples{suffix}_eval_results.json").read_text(encoding="utf-8"))["eval"]
+        # greedy => one sample per task; per task: [base passes, base and plus pass]
+        tasks = {t: [r[0]["base_status"] == "pass", r[0]["base_status"] == "pass" and r[0]["plus_status"] == "pass"]
+                 for t, r in raw.items()}
+        results[name] = {"n": len(tasks), "base_pass": sum(b for b, _ in tasks.values()),
+                         "plus_pass": sum(p for _, p in tasks.values()), "tasks": tasks}
     return results
 
 
-def report() -> str:
-    runs = []
-    for p in sorted(OUT_ROOT.glob("*/results.json")):
-        runs.append(json.loads(p.read_text(encoding="utf-8")))
-    if not runs:
-        return "No scored runs in eval_results/general/."
-    from stats import wilson_ci
+def score(out_dir: Path) -> dict | None:
+    """Score the sanitized (primary) and raw samples in out_dir; write results.json. Needs Linux."""
+    if platform.system() == "Windows":
+        print(f"evalplus' sandbox needs Linux. Run: scripts/score_general_docker.ps1 {out_dir}\n"
+              f"(or copy it to WSL/Kaggle and run: python eval_general.py --score {out_dir})")
+        return None
+    meta_path = out_dir / "meta.json"
+    meta = json.loads(meta_path.read_text(encoding="utf-8")) if meta_path.exists() else {"tag": out_dir.name}
+    sanitize_samples(out_dir)  # idempotent; guarantees *_samples_raw.jsonl exists
+    meta["harness_version"] = HARNESS_VERSION
+    meta["results"] = _score_variant(out_dir, "")
+    meta["results_raw"] = _score_variant(out_dir, "_raw")
+    (out_dir / "results.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
+    for key in ("results", "results_raw"):
+        for name, r in meta[key].items():
+            print(f"{key} {DATASETS[name]}: {100*r['base_pass']/r['n']:.1f}%  "
+                  f"{DATASETS[name]}+: {100*r['plus_pass']/r['n']:.1f}%")
+    return meta["results"]
+
+
+def _table(runs: list[dict], key: str) -> list[str]:
+    from modelquant.stats import wilson_ci
     cols = [(n, k) for n in DATASETS for k in ("base_pass", "plus_pass")]
-    head = ["Model", "Precision"] + [DATASETS[n] + ("+" if k == "plus_pass" else "") for n, k in cols]
+    head = ["Model", "Precision"] + [DATASETS[n] + ("+" if k == "plus_pass" else "") for n, k in cols] + ["Truncated"]
     lines = ["| " + " | ".join(head) + " |", "|" + "---|" * len(head)]
     for r in runs:
         cells = [r["tag"], r.get("precision", "?")]
         for n, k in cols:
-            d = r["results"].get(n)
+            d = r.get(key, {}).get(n)
             if not d:
                 cells.append("–")
                 continue
             lo, hi = wilson_ci(d[k], d["n"])
             cells.append(f"{100*d[k]/d['n']:.1f}% [{lo:.1f}, {hi:.1f}] ({d[k]}/{d['n']})")
+        tr = {n: v.get("truncated") for n, v in r.get("datasets", {}).items()}
+        cells.append(", ".join(f"{n} {v}" for n, v in tr.items()) or "–")
         lines.append("| " + " | ".join(cells) + " |")
-    text = "\n".join(lines) + "\n\nGreedy pass@1, 95% Wilson CIs. Harness: " + ", ".join(sorted({r.get("harness_version", "?") for r in runs})) + "\n"
+    return lines
+
+
+def _paired(base: dict, run: dict, key: str) -> list[str]:
+    """Paired McNemar of run vs base on the strict '+' criterion, per dataset and pooled."""
+    from modelquant.stats import mcnemar_exact
+    pooled = [0, 0, 0]  # n, only run, only base
+    out = []
+    for name in DATASETS:
+        tb = base.get(key, {}).get(name, {}).get("tasks")
+        tr = run.get(key, {}).get(name, {}).get("tasks")
+        if not tb or not tr:
+            continue
+        ids = sorted(set(tb) & set(tr))
+        a = sum(tr[t][1] and not tb[t][1] for t in ids)
+        b = sum(tb[t][1] and not tr[t][1] for t in ids)
+        pooled = [pooled[0] + len(ids), pooled[1] + a, pooled[2] + b]
+        out.append((DATASETS[name] + "+", len(ids), a, b))
+    if pooled[0]:
+        out.append(("pooled (HE+ + MBPP+)", *pooled))
+    rows = []
+    for lbl, m, a, b in out:
+        p = mcnemar_exact(a, b)
+        flag = " **FLAG**" if lbl.startswith("pooled") and b > a and p < 0.05 else ""
+        rows.append(f"| {run['tag']} vs {base['tag']} | {lbl} | {m} | {a} | {b} | {100*(a-b)/m:+.1f} pp | {p:.3f}{flag} |")
+    return rows
+
+
+def report(base_tag: str = "Qwen2.5-3B-Instruct") -> str:
+    runs = [json.loads(p.read_text(encoding="utf-8")) for p in sorted(OUT_ROOT.glob("*/results.json"))]
+    if not runs:
+        return "No scored runs in eval_results/general/."
+    base = next((r for r in runs if r["tag"] == base_tag), None)
+    text = "### Sanitized (capability, primary)\n\n" + "\n".join(_table(runs, "results")) + "\n"
+    if any("results_raw" in r for r in runs):
+        text += "\n### Raw (behaviour as run)\n\n" + "\n".join(_table(runs, "results_raw")) + "\n"
+    if base:
+        for key, title in (("results", "Paired vs base, sanitized"), ("results_raw", "Paired vs base, raw")):
+            rows = [l for r in runs if r is not base for l in _paired(base, r, key)]
+            if rows:
+                text += (f"\n### {title} (strict '+' criterion, exact McNemar; FLAG = pooled drop with p < 0.05)\n\n"
+                         "| Comparison | Set | n | only run | only base | diff | p |\n|---|---|---|---|---|---|---|\n"
+                         + "\n".join(rows) + "\n")
+    text += "\nGreedy pass@1, 95% Wilson CIs. Harness: " + ", ".join(sorted({r.get("harness_version", "?") for r in runs})) + "\n"
     (OUT_ROOT / "GENERAL.md").write_text(text, encoding="utf-8")
     return text
 
@@ -136,11 +217,15 @@ if __name__ == "__main__":
     ap.add_argument("--max_new_tokens", type=int, default=768)
     ap.add_argument("--batch_size", type=int, default=8)
     ap.add_argument("--load_in_4bit", action="store_true")
+    ap.add_argument("--sanitize", type=str, default=None, metavar="DIR", help="Sanitize an existing samples dir (any OS)")
     ap.add_argument("--score", type=str, default=None, metavar="DIR", help="Only score an existing samples dir (Linux)")
-    ap.add_argument("--report", action="store_true", help="Print the table from scored runs")
+    ap.add_argument("--base", default="Qwen2.5-3B-Instruct", help="Base tag for the paired tests in --report")
+    ap.add_argument("--report", action="store_true", help="Print the tables from scored runs")
     a = ap.parse_args()
     if a.report:
-        print(report())
+        print(report(a.base))
+    elif a.sanitize:
+        sanitize_samples(Path(a.sanitize))
     elif a.score:
         score(Path(a.score))
     else:

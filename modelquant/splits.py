@@ -7,7 +7,7 @@ family is assigned to exactly one fold: grouped by `(library, perturbation_origi
 library (each library is split ~50/50), fixed seed.
 
 The assignment is committed as `splits/ds1000_grouped_2fold.json` and must never change. Regenerate only
-with `python splits.py --generate` (refuses to overwrite an existing file).
+with `python -m modelquant.splits --generate` (refuses to overwrite an existing file).
 
 Default protocol: train on fold A, evaluate on fold B. Folds are lists of dataset indices into
 `load_dataset("xlangai/DS-1000", split="test")`.
@@ -18,7 +18,7 @@ import random
 from collections import defaultdict
 from pathlib import Path
 
-SPLIT_PATH = Path(__file__).parent / "splits" / "ds1000_grouped_2fold.json"
+SPLIT_PATH = Path(__file__).resolve().parent.parent / "splits" / "ds1000_grouped_2fold.json"
 SEED = 1234
 FOLDS = ("A", "B")
 
