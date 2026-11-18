@@ -1,0 +1,18 @@
+# DS-1000 execution environment (runs model-generated solutions + DS-1000 tests).
+# Mirrors the official xlang-ai/DS-1000 environment.yml (conda env "ds1000-3.10").
+# Python 3.10 required. Setup (Windows):
+#   py -3.10 -m venv .venv-exec
+#   .venv-exec\Scripts\python -m pip install -r requirements-exec.txt
+--extra-index-url https://download.pytorch.org/whl/cpu
+gensim==4.3.2
+matplotlib==3.8.4
+numpy==1.26.4
+pandas==1.5.3
+torch==2.2.0+cpu
+seaborn==0.13.2
+scikit-learn==1.4.0
+scipy==1.12.0
+statsmodels==0.14.1
+xgboost==2.0.3
+pyyaml
+tensorflow-cpu==2.16.1

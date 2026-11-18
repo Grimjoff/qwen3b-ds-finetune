@@ -2,9 +2,11 @@ from unsloth import FastLanguageModel
 import argparse
 from datetime import datetime
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
+import tempfile
 import textwrap
 from threading import Thread
 import time
@@ -32,6 +34,73 @@ def classify_error(status: str, stderr_text: str) -> str:
     return "OTHER_ERROR"
 
 
+# --- Execution environment -------------------------------------------------------------------
+# Generated solutions are executed in a dedicated interpreter pinned to the official DS-1000
+# library versions (see requirements-exec.txt), never in the training venv or whatever `python`
+# happens to resolve to on PATH (on Windows inside a venv that is the *system* Python).
+EXEC_ENV_LIBS = [
+    "numpy", "pandas", "scipy", "sklearn", "matplotlib", "torch", "tensorflow",
+    "seaborn", "statsmodels", "xgboost", "gensim", "yaml",
+]
+_REPO_DIR = Path(__file__).resolve().parent
+
+
+def default_exec_python() -> Path:
+    """`$DS1000_EXEC_PYTHON` if set, else the repo-local `.venv-exec` interpreter."""
+    env = os.environ.get("DS1000_EXEC_PYTHON")
+    if env:
+        return Path(env)
+    sub = ("Scripts", "python.exe") if os.name == "nt" else ("bin", "python")
+    return _REPO_DIR / ".venv-exec" / sub[0] / sub[1]
+
+
+def exec_subprocess_env() -> dict[str, str]:
+    """Clean env for test subprocesses: no inherited venv/PYTHONPATH, CPU only, quiet TF."""
+    env = {k: v for k, v in os.environ.items() if k not in ("PYTHONPATH", "PYTHONHOME", "VIRTUAL_ENV")}
+    env.update({
+        "CUDA_VISIBLE_DEVICES": "",
+        "TF_CPP_MIN_LOG_LEVEL": "3",
+        "TF_ENABLE_ONEDNN_OPTS": "0",
+        "MPLBACKEND": "Agg",
+        "PYTHONIOENCODING": "utf-8",
+    })
+    return env
+
+
+def probe_exec_env(exec_python: Path) -> dict:
+    """Return interpreter path, Python version and library versions of the execution env.
+
+    Raises if the interpreter is missing or a DS-1000 library cannot be imported, so a broken
+    environment fails loudly before any model is evaluated instead of silently failing tests.
+    """
+    if not exec_python.exists():
+        raise FileNotFoundError(
+            f"DS-1000 execution interpreter not found: {exec_python}\n"
+            "Create it with:  py -3.10 -m venv .venv-exec && "
+            ".venv-exec\\Scripts\\python -m pip install -r requirements-exec.txt\n"
+            "or point --exec_python / $DS1000_EXEC_PYTHON at an equivalent interpreter."
+        )
+    probe = (
+        "import importlib, json, sys\n"
+        f"libs = {EXEC_ENV_LIBS!r}\n"
+        "out = {'executable': sys.executable, 'python': sys.version.split()[0], 'libs': {}, 'missing': []}\n"
+        "for name in libs:\n"
+        "    try:\n"
+        "        out['libs'][name] = getattr(importlib.import_module(name), '__version__', '?')\n"
+        "    except Exception as e:\n"
+        "        out['missing'].append(f'{name}: {type(e).__name__}: {e}')\n"
+        "print(json.dumps(out))\n"
+    )
+    res = subprocess.run([str(exec_python), "-c", probe], capture_output=True, text=True,
+                         timeout=300, env=exec_subprocess_env())
+    if res.returncode != 0:
+        raise RuntimeError(f"Execution env probe failed:\n{res.stderr}")
+    info = json.loads(res.stdout.strip().splitlines()[-1])
+    if info["missing"]:
+        raise RuntimeError("Execution env is missing DS-1000 libraries:\n  " + "\n  ".join(info["missing"]))
+    return info
+
+
 def run_ds1000_test(
     prompt_text: str,
     code_context: str,
@@ -39,24 +108,20 @@ def run_ds1000_test(
     raw_output: str,
     save_dir: Path,
     file_prefix: str,
-    timeout: int = 15,
+    exec_python: Path,
+    timeout: int = 60,
 ) -> tuple[bool, str, str]:
-    """Saves prompt, preview, Pandas 1.x shim, grader, and failure traceback.
+    """Writes a self-contained test script (prompt, solution preview, DS-1000 grader) and runs it
+    in `exec_python`, in a fresh temporary working directory (some tests write files, e.g. plots).
+    Failure tracebacks are appended to the saved script.
     Returns: (passed, status_msg, error_type)
     """
+    save_dir = save_dir.resolve()
     save_dir.mkdir(parents=True, exist_ok=True)
 
     safe_prompt = prompt_text.replace('"""', "'''")
     safe_solution = solution.replace('"""', "'''")
     commented_solution = "\n".join(f"# {line}" for line in solution.splitlines())
-
-    pandas_compat_shim = (
-        "import pandas as pd\n"
-        "if not hasattr(pd.DataFrame, 'append'):\n"
-        "    pd.DataFrame.append = pd.DataFrame._append\n"
-        "if not hasattr(pd.Series, 'append'):\n"
-        "    pd.Series.append = pd.Series._append\n"
-    )
 
     full_script = f'''"""
 === ORIGINAL DS-1000 PROMPT ===
@@ -68,9 +133,6 @@ def run_ds1000_test(
 # === END MODEL SOLUTION ===
 
 
-# === PANDAS 1.X COMPATIBILITY SHIM ===
-{pandas_compat_shim}
-
 # === DS-1000 TEST HARNESS ===
 {code_context}
 
@@ -81,28 +143,36 @@ if __name__ == "__main__":
         test_string(extracted_solution)
 '''
 
+    for old in save_dir.glob(f"{file_prefix}_*.py"):  # stale result from a previous run
+        old.unlink()
     script_path = save_dir / f"{file_prefix}.py"
     script_path.write_text(full_script, encoding="utf-8")
 
-    try:
-        res = subprocess.run(["python", str(script_path)], capture_output=True, text=True, timeout=timeout)
-        if res.returncode == 0:
-            script_path.rename(save_dir / f"{file_prefix}_PASS.py")
-            return True, "PASS", "NONE"
+    with tempfile.TemporaryDirectory(prefix="ds1000_") as workdir:
+        try:
+            res = subprocess.run(
+                [str(exec_python), str(script_path)],
+                capture_output=True, text=True, encoding="utf-8", errors="replace",
+                timeout=timeout, cwd=workdir, env=exec_subprocess_env(),
+            )
+        except subprocess.TimeoutExpired:
+            script_path.replace(save_dir / f"{file_prefix}_TIMEOUT.py")
+            return False, "TIMEOUT", "TIMEOUT"
 
-        err_block = "\n\n# === FAILURE TRACEBACK ===\n" + "\n".join(
-            f"# {line}" for line in res.stderr.strip().splitlines()
-        )
-        script_path.write_text(full_script + err_block, encoding="utf-8")
+    if res.returncode == 0:
+        script_path.replace(save_dir / f"{file_prefix}_PASS.py")
+        return True, "PASS", "NONE"
 
-        err_lines = res.stderr.strip().splitlines()
-        err_msg = err_lines[-1] if err_lines else "FAIL"
-        err_type = classify_error("FAIL", res.stderr)
-        script_path.rename(save_dir / f"{file_prefix}_FAIL.py")
-        return False, err_msg, err_type
-    except subprocess.TimeoutExpired:
-        script_path.rename(save_dir / f"{file_prefix}_TIMEOUT.py")
-        return False, "TIMEOUT", "TIMEOUT"
+    err_block = "\n\n# === FAILURE TRACEBACK ===\n" + "\n".join(
+        f"# {line}" for line in res.stderr.strip().splitlines()
+    )
+    script_path.write_text(full_script + err_block, encoding="utf-8")
+
+    err_lines = res.stderr.strip().splitlines()
+    err_msg = err_lines[-1] if err_lines else "FAIL"
+    err_type = classify_error("FAIL", res.stderr)
+    script_path.replace(save_dir / f"{file_prefix}_FAIL.py")
+    return False, err_msg, err_type
 
 
 def load_baseline_token_map(baseline_path: Path | None) -> dict[int, int]:
@@ -131,6 +201,7 @@ def save_benchmark_json(
     results: list[dict],
     baseline_path: Path | None = None,
     eval_results_dir: Path = Path("eval_results"),
+    exec_env: dict | None = None,
 ) -> Path:
     eval_results_dir.mkdir(parents=True, exist_ok=True)
     model_tag = Path(model_path).name
@@ -199,6 +270,7 @@ def save_benchmark_json(
             "max_new_tokens": max_new_tokens,
             "gpu_device": torch.cuda.get_device_name(0) if torch.cuda.is_available() else "cpu",
             "baseline_compared": str(baseline_path) if baseline_path else None,
+            "exec_env": exec_env,
         },
         "summary": {
             "pass_at_1_pct": round(pass_rate, 2),
@@ -285,12 +357,12 @@ def generate_benchmark_report(
         "# DS-1000 Benchmark Leaderboard",
         "",
         "> Automated benchmark evaluation across Pandas, NumPy, and Scikit-Learn data science tasks.",
-        "> Harness constraints: `max_new_tokens=256`, explicit `<|im_end|>` termination, Pandas 1.x compatibility shim.",
+        "> Harness constraints: `max_new_tokens=256`, explicit `<|im_end|>` termination, tests executed in the pinned DS-1000 environment (`requirements-exec.txt`).",
         "",
         "## Overall Leaderboard (Unseen Split)",
         "",
-        "| Model | Pass@1 (%) | Solved / Total | Avg Tokens | Token Δ vs Base | Avg Speed (tok/s) | Avg Latency (s) | Latency p95 (s) | Peak VRAM | Last Evaluated |",
-        "| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :--- |",
+        "| Model | Pass@1 (%) | Solved / Total | Avg Tokens | Token Δ vs Base | Avg TTFT (s) | Avg Speed (tok/s) | Avg Latency (s) | Latency p95 (s) | Peak VRAM | Last Evaluated |",
+        "| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :--- |",
     ]
 
     for run in sorted_models:
@@ -313,6 +385,7 @@ def generate_benchmark_report(
             f"| {summ['passed_count']}/{summ['total_count']} "
             f"| {avg_toks_str} "
             f"| {token_delta_str} "
+            f"| {summ.get('avg_ttft_sec', 0.0):.3f}s "
             f"| {summ['avg_speed_tps']:.2f} "
             f"| {summ['avg_latency_sec']:.2f}s "
             f"| {summ.get('latency_p95_sec', 0.0):.2f}s "
@@ -362,7 +435,10 @@ def generate_benchmark_report(
         "- **Evaluation Split**: Unseen `test[0:150]` of `xlangai/DS-1000` (zero overlap with training set).",
         "- **Prompting**: ChatML `<|im_start|>user ... <|im_end|><|im_start|>assistant` with problem code context prefilled directly before `BEGIN SOLUTION`.",
         "- **Precision**: Models are loaded in 16-bit (pass `--load_in_4bit` for 4-bit). Solutions are re-indented to fit the `[insert]` slot of DS-1000 `def f(...)` problems.",
-        "- **Execution Testing**: Code verified against original DS-1000 test cases with strict assertion checks.",
+        "- **Execution Testing**: Code verified against original DS-1000 test cases with strict assertion checks, "
+        "each problem in its own process and temp working dir, using a Python 3.10 interpreter pinned to the official "
+        "DS-1000 library versions (pandas 1.5.3, numpy 1.26.4, ...; see `requirements-exec.txt`). "
+        "Interpreter and library versions are recorded in each result JSON (`metadata.exec_env`).",
         "- **Telemetry**: Real-time TTFT and tok/s tracked via `TextIteratorStreamer` with explicit `<|im_end|>` termination.",
         "",
         f"*Report generated automatically on {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}.*",
@@ -378,7 +454,16 @@ def benchmark_ds1000(
     max_new_tokens: int = 256,
     baseline_path: Path | None = None,
     load_in_4bit: bool = False,
+    exec_python: Path | None = None,
+    exec_timeout: int = 60,
 ):
+    # Validate the execution env *before* loading the model: a broken env must fail loudly.
+    exec_python = Path(exec_python) if exec_python else default_exec_python()
+    exec_env = probe_exec_env(exec_python)
+    exec_env["timeout_sec"] = exec_timeout
+    print(f"Execution env: {exec_env['executable']} (Python {exec_env['python']}, "
+          f"pandas {exec_env['libs']['pandas']}, numpy {exec_env['libs']['numpy']})")
+
     print(f"Loading model: {model_path}...")
     model, tokenizer = FastLanguageModel.from_pretrained(
         model_name=model_path,
@@ -477,6 +562,8 @@ def benchmark_ds1000(
             raw_output=raw_output,
             save_dir=output_dir,
             file_prefix=file_prefix,
+            exec_python=exec_python,
+            timeout=exec_timeout,
         )
 
         record = {
@@ -519,6 +606,7 @@ def benchmark_ds1000(
         max_new_tokens=max_new_tokens,
         results=results,
         baseline_path=baseline_path,
+        exec_env=exec_env,
     )
 
     # Regenerate summary report
@@ -535,6 +623,9 @@ if __name__ == "__main__":
     parser.add_argument("--max_new_tokens", type=int, default=256, help="Maximum new tokens to generate")
     parser.add_argument("--baseline", type=str, default=None, help="Path to baseline benchmark JSON for token comparison")
     parser.add_argument("--load_in_4bit", action="store_true", help="Load model in 4-bit (default: 16-bit, as shipped)")
+    parser.add_argument("--exec_python", type=str, default=None,
+                        help="Interpreter that executes DS-1000 tests (default: $DS1000_EXEC_PYTHON or ./.venv-exec)")
+    parser.add_argument("--exec_timeout", type=int, default=60, help="Per-problem test timeout in seconds")
     parser.add_argument("--generate_report", action="store_true", help="Only generate BENCHMARK.md from existing JSON files")
     args = parser.parse_args()
 
@@ -555,4 +646,6 @@ if __name__ == "__main__":
             max_new_tokens=args.max_new_tokens,
             baseline_path=base_path,
             load_in_4bit=args.load_in_4bit,
+            exec_python=Path(args.exec_python) if args.exec_python else None,
+            exec_timeout=args.exec_timeout,
         )
