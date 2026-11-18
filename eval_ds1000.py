@@ -17,6 +17,7 @@ from datasets import load_dataset
 from transformers import TextIteratorStreamer
 
 from ds1000_common import build_ds1000_prompt, extract_solution, fit_solution_to_context
+from splits import SPLIT_PATH, fold_indices
 
 
 _EXC_LINE = re.compile(r"^([A-Za-z_]\w*(?:\.\w+)*)(:|$)")
@@ -264,7 +265,7 @@ def _precision(load_in_4bit: bool) -> str:
 
 def save_benchmark_json(
     model_path: str,
-    split_range: tuple[int, int],
+    split: dict,
     max_new_tokens: int,
     results: list[dict],
     baseline_path: Path | None = None,
@@ -326,7 +327,7 @@ def save_benchmark_json(
             "model_name_or_path": model_path,
             "model_tag": model_tag,
             "timestamp": iso_timestamp,
-            "split_range": list(split_range),
+            "split": split,
             "total_evaluated": total_count,
             "max_new_tokens": max_new_tokens,
             "gpu_device": _gpu_name(),
@@ -550,11 +551,13 @@ def generate_benchmark_report(
     lines.extend([
         "",
         "## Evaluation Methodology",
-        "- **Evaluation Split**: Unseen `test[0:150]` of `xlangai/DS-1000` (zero overlap with training set).",
+        "- **Evaluation Split**: family-grouped folds of `xlangai/DS-1000` (`splits/ds1000_grouped_2fold.json`); "
+        "no `(library, perturbation_origin_id)` family appears in both train and eval. DS-1000 is used for "
+        "in-domain adaptation, not as an unseen benchmark.",
         "- **Prompting**: ChatML `<|im_start|>user ... <|im_end|><|im_start|>assistant` with problem code context prefilled directly before `BEGIN SOLUTION`.",
         "- **Precision**: Models are loaded in 16-bit (pass `--load_in_4bit` for 4-bit); the precision is recorded per run. Solutions are re-indented to fit the `[insert]` slot of DS-1000 `def f(...)` problems.",
         "- **Accuracy mode**: batched greedy generation (left padding, no streamer). Raw model outputs are stored in the result JSON; `--rescore <json>` re-runs the tests on them after a harness change, without regenerating. Batched greedy can flip a few problems versus single-prompt generation through padding/batching numerics.",
-        "- **Latency mode**: fixed subset (first 50 problems by default), warmup, batch size 1, streamed generation; TTFT, decode tok/s and end-to-end latency (p50/p95) plus peak VRAM. No tests are run.",
+        "- **Latency mode**: fixed subset (seeded random sample of 50 problems from the eval fold, B by default), warmup, batch size 1, streamed generation; TTFT, decode tok/s and end-to-end latency (p50/p95) plus peak VRAM. No tests are run.",
         "- **Execution Testing**: Code verified against original DS-1000 test cases with strict assertion checks, "
         "each problem in its own process and temp working dir (run in parallel, CPU cores - 1 workers), using a Python 3.10 interpreter pinned to the official "
         "DS-1000 library versions (pandas 1.5.3, numpy 1.26.4, ...; see `requirements-exec.txt`). "
@@ -674,7 +677,8 @@ def _load_rows(ds, indices: list[int]) -> list:
 
 def eval_accuracy(
     model_path: str,
-    split_range=(0, 150),
+    fold: str = "B",
+    limit: int | None = None,
     max_new_tokens: int = 256,
     baseline_path: Path | None = None,
     load_in_4bit: bool = False,
@@ -694,10 +698,12 @@ def eval_accuracy(
     model, tokenizer, stop_token_ids = load_model(model_path, load_in_4bit)
     base_tokens_map = load_baseline_token_map(baseline_path)
 
-    start_idx, end_idx = split_range
-    print(f"Fetching xlangai/DS-1000 test split [{start_idx}:{end_idx}]...")
+    indices = fold_indices(fold)
+    if limit:
+        indices = indices[:limit]
+    split_info = {"file": SPLIT_PATH.name, "fold": fold.upper(), "n_problems": len(indices)}
+    print(f"Fetching xlangai/DS-1000 fold {fold.upper()} ({len(indices)} problems, {SPLIT_PATH.name})...")
     ds = load_dataset("xlangai/DS-1000", split="test")
-    indices = list(range(start_idx, end_idx))
     rows = _load_rows(ds, indices)
 
     t0 = time.perf_counter()
@@ -740,7 +746,7 @@ def eval_accuracy(
 
     pass_rate = print_scorecard(model_path, results)
     save_benchmark_json(
-        model_path=model_path, split_range=split_range, max_new_tokens=max_new_tokens, results=results,
+        model_path=model_path, split=split_info, max_new_tokens=max_new_tokens, results=results,
         baseline_path=baseline_path, exec_env=exec_env,
         extra_metadata={"precision": _precision(load_in_4bit), "batch_size": batch_size,
                         "decoding": "greedy", "generation_seconds": round(gen_secs, 1),
@@ -767,7 +773,7 @@ def rescore(json_path: Path, exec_python: Path | None = None, exec_timeout: int 
 
     meta = data["metadata"]
     ds = load_dataset("xlangai/DS-1000", split="test")
-    start = meta["split_range"][0]
+    start = meta["split_range"][0] if "split_range" in meta else 0
     indices = [t.get("dataset_index", start + t["problem_index"] - 1) for t in old_tasks]
     rows = _load_rows(ds, indices)
     for t, r in zip(old_tasks, rows):
@@ -786,7 +792,7 @@ def rescore(json_path: Path, exec_python: Path | None = None, exec_timeout: int 
 
     print_scorecard(meta["model_name_or_path"], tasks)
     save_benchmark_json(
-        model_path=meta["model_name_or_path"], split_range=tuple(meta["split_range"]),
+        model_path=meta["model_name_or_path"], split=meta.get("split") or {"legacy_split_range": meta.get("split_range")},
         max_new_tokens=meta["max_new_tokens"], results=tasks,
         baseline_path=Path(meta["baseline_compared"]) if meta.get("baseline_compared") else None,
         exec_env=exec_env,
@@ -797,9 +803,19 @@ def rescore(json_path: Path, exec_python: Path | None = None, exec_timeout: int 
     generate_benchmark_report()
 
 
+LATENCY_SEED = 0
+
+
+def latency_subset(fold: str, n_problems: int) -> list[int]:
+    """Fixed, reproducible latency subset: a seeded sample from the eval fold (sorted indices)."""
+    import random
+    idx = fold_indices(fold)
+    return sorted(random.Random(LATENCY_SEED).sample(idx, min(n_problems, len(idx))))
+
+
 def eval_latency(
     model_path: str,
-    start: int = 0,
+    fold: str = "B",
     n_problems: int = 50,
     max_new_tokens: int = 256,
     load_in_4bit: bool = False,
@@ -809,7 +825,8 @@ def eval_latency(
     tok/s and end-to-end latency per problem plus peak VRAM. Does not run any tests."""
     model, tokenizer, stop_token_ids = load_model(model_path, load_in_4bit)
     ds = load_dataset("xlangai/DS-1000", split="test")
-    rows = [ds[i] for i in range(start, start + n_problems)]
+    indices = latency_subset(fold, n_problems)
+    rows = [ds[i] for i in indices]
 
     def timed_generate(chat_prompt: str, new_tokens: int):
         inputs = tokenizer([chat_prompt], return_tensors="pt").to("cuda")
@@ -842,8 +859,8 @@ def eval_latency(
         gen_time = max(total - ttft, 1e-6)
         tps = (tokens - 1) / gen_time if tokens > 1 else 0.0
         results.append({
-            "problem_index": i + 1, "dataset_index": start + i,
-            "problem_id": row["metadata"].get("problem_id", start + i), "library": row["metadata"]["library"],
+            "problem_index": i + 1, "dataset_index": indices[i],
+            "problem_id": row["metadata"].get("problem_id", indices[i]), "library": row["metadata"]["library"],
             "prompt_tokens": prompt_len, "generated_tokens": tokens,
             "stop_reason": "MAX_TOKENS" if tokens >= max_new_tokens else "EOS_TOKEN",
             "ttft": round(ttft, 4), "tps": round(tps, 2), "total": round(total, 4),
@@ -853,7 +870,7 @@ def eval_latency(
 
     save_latency_json(model_path, results, {
         "precision": _precision(load_in_4bit), "backend": "hf-transformers(unsloth)", "batch_size": 1,
-        "decoding": "greedy", "max_new_tokens": max_new_tokens, "subset": [start, start + n_problems],
+        "decoding": "greedy", "max_new_tokens": max_new_tokens, "subset": {"file": SPLIT_PATH.name, "fold": fold.upper(), "seed": LATENCY_SEED, "dataset_indices": indices},
         "warmup_runs": warmup_runs, "torch": torch.__version__,
     })
     generate_benchmark_report()
@@ -865,8 +882,10 @@ if __name__ == "__main__":
                         help="accuracy: batched greedy generation + tests (default); "
                              "latency: batch-size-1 timing on a fixed subset, no tests")
     parser.add_argument("--model", type=str, default="unsloth/Qwen2.5-3B-Instruct", help="Model path or HF name to benchmark")
-    parser.add_argument("--limit", type=int, default=150, help="Number of benchmark examples to evaluate (accuracy)")
-    parser.add_argument("--start", type=int, default=0, help="Starting index in the DS-1000 test split")
+    parser.add_argument("--fold", type=str, default="B", choices=["A", "B"],
+                        help="DS-1000 fold to evaluate on (splits/ds1000_grouped_2fold.json). Default B = "
+                             "held-out fold when training on A")
+    parser.add_argument("--limit", type=int, default=None, help="Evaluate only the first N problems of the fold (debugging)")
     parser.add_argument("--max_new_tokens", type=int, default=256, help="Maximum new tokens to generate")
     parser.add_argument("--batch_size", type=int, default=8, help="Generation batch size (accuracy mode)")
     parser.add_argument("--latency_problems", type=int, default=50, help="Size of the fixed latency subset")
@@ -888,7 +907,7 @@ if __name__ == "__main__":
     elif args.rescore:
         rescore(Path(args.rescore), exec_python=exec_python, exec_timeout=args.exec_timeout, workers=args.workers)
     elif args.mode == "latency":
-        eval_latency(args.model, start=args.start, n_problems=args.latency_problems,
+        eval_latency(args.model, fold=args.fold, n_problems=args.latency_problems,
                      max_new_tokens=args.max_new_tokens, load_in_4bit=args.load_in_4bit)
     else:
         base_path = Path(args.baseline) if args.baseline else None
@@ -901,7 +920,8 @@ if __name__ == "__main__":
 
         eval_accuracy(
             model_path=args.model,
-            split_range=(args.start, args.start + args.limit),
+            fold=args.fold,
+            limit=args.limit,
             max_new_tokens=args.max_new_tokens,
             baseline_path=base_path,
             load_in_4bit=args.load_in_4bit,

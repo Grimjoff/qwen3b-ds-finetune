@@ -12,6 +12,7 @@ from datasets import Dataset, load_dataset, load_from_disk
 from trl import SFTTrainer
 from transformers import TrainingArguments
 from ds1000_common import build_ds1000_example
+from splits import SPLIT_PATH, fold_indices, other_fold
 
 def clean_code_solution(text: str) -> str:
     """Cleans markdown fences, stray backticks, <code> tags, and conversational prose."""
@@ -46,7 +47,7 @@ def clean_code_solution(text: str) -> str:
     cleaned = "\n".join(cleaned_lines).strip()
     return textwrap.dedent(cleaned).strip()
 
-def curate_dataset(dataset_path: str = "./processed_ml_dataset"):
+def curate_dataset(dataset_path: str = "./processed_ml_dataset", fold: str = "A"):
     print(f"Loading local dataset from {dataset_path}...")
     local_ds = load_from_disk(dataset_path)
     print(f"Loaded local dataset with {len(local_ds)} rows. Schema: {local_ds.column_names}")
@@ -87,13 +88,14 @@ def curate_dataset(dataset_path: str = "./processed_ml_dataset"):
 
     print(f"Curated {len(curated_examples)} high-signal valid Python examples from processed_ml_dataset.")
 
-    print("Loading DS-1000 test[150:550] split (400 examples)...")
+    train_idx = fold_indices(fold)
+    print(f"Loading DS-1000 fold {fold} from {SPLIT_PATH.name} ({len(train_idx)} problems)...")
     ds1000 = load_dataset("xlangai/DS-1000", split="test")
-    ds1000_train_slice = ds1000.select(range(150, 550))
+    ds1000_train_slice = ds1000.select(train_idx)
 
     ds1000_examples = [build_ds1000_example(row) for row in ds1000_train_slice]
 
-    print(f"Prepared {len(ds1000_examples)} DS-1000 non-overlapping training examples.")
+    print(f"Prepared {len(ds1000_examples)} DS-1000 training examples (fold {fold}, family-disjoint from fold {other_fold(fold)}).")
 
     all_texts = curated_examples + ds1000_examples
     combined_ds = Dataset.from_dict({"text": all_texts})
@@ -112,9 +114,11 @@ def main():
     parser.add_argument("--lr", type=float, default=1e-4, help="Learning rate")
     parser.add_argument("--batch_size", type=int, default=2, help="Per device training batch size")
     parser.add_argument("--grad_accum", type=int, default=4, help="Gradient accumulation steps")
+    parser.add_argument("--fold", type=str, default="A", choices=["A", "B"],
+                        help="DS-1000 fold to train on (splits/ds1000_grouped_2fold.json); evaluate on the other fold")
     args = parser.parse_args()
 
-    train_dataset = curate_dataset(dataset_path=args.dataset_path)
+    train_dataset = curate_dataset(dataset_path=args.dataset_path, fold=args.fold)
 
     print(f"Initializing base model {args.model} via Unsloth...")
     model, tokenizer = FastLanguageModel.from_pretrained(
