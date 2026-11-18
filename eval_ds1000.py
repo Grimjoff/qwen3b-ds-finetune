@@ -551,9 +551,16 @@ def generate_benchmark_report(
         "",
         "## Accuracy Leaderboard",
         "",
-        "| Model | Precision | Pass@1 (%) | 95% CI (Wilson) | Solved / Total | Avg Tokens | Token Δ vs Base | Natural Stop % | Harness | Last Evaluated |",
-        "| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :--- |",
+        "| Model | Precision | Pass@1 (%) | 95% CI (Wilson) | Solved / Total | Avg Tokens | Median Tokens | Avg Δ vs Base | Median Δ vs Base | Per-problem mean Δ | Natural Stop % | Harness | Last Evaluated |",
+        "| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :--- |",
     ]
+
+    base_summ = next((r["summary"] for r in sorted_models if r["metadata"]["model_tag"] == BASE_TAG), None)
+
+    def _delta(key: str, summ: dict) -> str:
+        if base_summ is None or summ is base_summ or not base_summ.get(key) or summ.get(key) is None:
+            return "–"
+        return f"{(summ[key] - base_summ[key]) / base_summ[key] * 100:+.1f}%"
 
     for run in sorted_models:
         meta = run["metadata"]
@@ -573,13 +580,19 @@ def generate_benchmark_report(
             f"| {_fmt_ci(summ['passed_count'], summ['total_count'])} "
             f"| {summ['passed_count']}/{summ['total_count']} "
             f"| {summ.get('avg_generated_tokens', 0.0):.1f} "
+            f"| {summ.get('median_generated_tokens', 0.0):.1f} "
+            f"| {_delta('avg_generated_tokens', summ)} "
+            f"| {_delta('median_generated_tokens', summ)} "
             f"| {token_delta_str} "
             f"| {summ.get('natural_stop_rate_pct', 0.0):.1f}% "
             f"| {meta.get('harness_version', 'legacy')} "
             f"| {ts_display} |"
         )
     lines.extend(["", "> Rows are sorted by point estimate, but differences of a few problems are within the CIs "
-                  "(see the paired comparison below). `legacy` harness = old results, not comparable."])
+                  "(see the paired comparison below). `legacy` harness = old results, not comparable. "
+                  "Avg/Median Δ compare the run's mean/median generated tokens with the base model's; "
+                  "\"Per-problem mean Δ\" is the average of per-problem percentage changes, which is dominated by "
+                  "problems where the base answered very briefly, so prefer the other two."])
 
     lines.extend(_stats_sections(sorted_models))
 
@@ -589,15 +602,15 @@ def generate_benchmark_report(
         lines.extend([
             "> Only compare rows with the same precision and backend. Latency mixes \"fewer tokens\" with \"cheaper per token\"; see Avg Tokens.",
             "",
-            "| Model | Precision | Problems | Avg Tokens | TTFT p50 (s) | Decode tok/s (p50) | Latency p50 (s) | Latency p95 (s) | Peak VRAM | GPU |",
-            "| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :--- |",
+            "| Model | Precision | Problems | Avg Tokens | TTFT p50 (s) | Decode tok/s (p50) | Latency mean (s) | Latency p50 (s) | Latency p95 (s) | Peak VRAM | GPU |",
+            "| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :--- |",
         ])
         for run in latency_runs:
             m, s = run["metadata"], run["summary"]
             lines.append(
                 f"| `{m['model_tag']}` | {m.get('precision', 'n/a')} | {m['total_evaluated']} "
                 f"| {s['avg_generated_tokens']:.1f} | {s['ttft_p50_sec']:.3f} | {s['decode_tps_p50']:.1f} "
-                f"| {s['latency_p50_sec']:.2f} | {s['latency_p95_sec']:.2f} | {s['peak_vram_mb']:.0f} MB "
+                f"| {s['latency_mean_sec']:.2f} | {s['latency_p50_sec']:.2f} | {s['latency_p95_sec']:.2f} | {s['peak_vram_mb']:.0f} MB "
                 f"| {m.get('gpu_device', 'n/a')} |"
             )
     else:
