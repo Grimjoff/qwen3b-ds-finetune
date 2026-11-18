@@ -16,8 +16,8 @@ import torch
 from datasets import load_dataset
 from transformers import TextIteratorStreamer
 
-from ds1000_common import build_ds1000_prompt, extract_solution, fit_solution_to_context
-from splits import SPLIT_PATH, fold_indices
+from ds1000_common import build_ds1000_prompt, extract_solution, fit_solution_to_context, select_shots
+from splits import SPLIT_PATH, fold_indices, other_fold
 from stats import compare_runs, describe_protocol, protocol_key, wilson_ci
 
 # Bump on any change that can alter a verdict (extract/fit/exec harness). Runs are only compared in the
@@ -278,11 +278,12 @@ def save_benchmark_json(
     eval_results_dir: Path = Path("eval_results"),
     exec_env: dict | None = None,
     extra_metadata: dict | None = None,
+    model_tag: str | None = None,
 ) -> Path:
     """Write an *accuracy* result (no timing; see `save_latency_json`). Task records carry `raw_output`,
     so the run can be re-scored later with `--rescore` without regenerating."""
     eval_results_dir.mkdir(parents=True, exist_ok=True)
-    model_tag = Path(model_path).name
+    model_tag = model_tag or Path(model_path).name
     timestamp_slug = datetime.now().strftime("%Y%m%d_%H%M%S")
     iso_timestamp = datetime.now().isoformat()
 
@@ -674,7 +675,7 @@ def load_model(model_path: str, load_in_4bit: bool):
     print(f"Loading model: {model_path} ({_precision(load_in_4bit)})...")
     model, tokenizer = FastLanguageModel.from_pretrained(
         model_name=model_path,
-        max_seq_length=2048,
+        max_seq_length=4096,
         load_in_4bit=load_in_4bit,
     )
     FastLanguageModel.for_inference(model)
@@ -782,8 +783,13 @@ def eval_accuracy(
     exec_timeout: int = 60,
     batch_size: int = 8,
     workers: int | None = None,
+    shots: int = 0,
+    model_tag: str | None = None,
 ):
-    """Accuracy mode: batched greedy generation, then parallel tests. Stores raw outputs."""
+    """Accuracy mode: batched greedy generation, then parallel tests. Stores raw outputs.
+
+    `shots` > 0: few-shot prompting with that many examples from the train fold (the other fold)."""
+    model_tag = model_tag or (Path(model_path).name + (f"-{shots}shot" if shots else ""))
     # Validate the execution env *before* loading the model: a broken env must fail loudly.
     exec_python = Path(exec_python) if exec_python else default_exec_python()
     exec_env = probe_exec_env(exec_python)
@@ -803,7 +809,17 @@ def eval_accuracy(
     rows = _load_rows(ds, indices)
 
     t0 = time.perf_counter()
-    prompts = [build_ds1000_prompt(r["prompt"]) for r in rows]
+    shot_rows, shot_info = [], None
+    if shots:
+        train_fold = other_fold(fold)
+        train_idx = fold_indices(train_fold)
+        pos = select_shots([ds[i] for i in train_idx], k=shots, seed=SHOT_SEED)
+        shot_ids = [train_idx[p] for p in pos]
+        shot_rows = [ds[i] for i in shot_ids]
+        assert not set(shot_ids) & set(indices), "few-shot examples leaked from the eval fold"
+        shot_info = {"k": shots, "from_fold": train_fold, "seed": SHOT_SEED, "dataset_indices": shot_ids}
+        print(f"Few-shot: {shots} examples from fold {train_fold}: {shot_ids}")
+    prompts = [build_ds1000_prompt(r["prompt"], shots=shot_rows) for r in rows]
     gens = generate_batched(model, tokenizer, prompts, stop_token_ids, max_new_tokens, batch_size)
     gen_secs = time.perf_counter() - t0
     print(f"Generation finished in {gen_secs:.0f}s (batch size {batch_size})")
@@ -833,7 +849,7 @@ def eval_accuracy(
             "raw_output": g["raw_output"],
         })
 
-    output_dir = Path("eval_outputs") / Path(model_path).name
+    output_dir = Path("eval_outputs") / model_tag
     score_rows(rows, tasks, output_dir, exec_python, exec_timeout, workers)
     # Put the verdict fields next to the identifying ones in the JSON (cosmetic).
     results = [{**{k: t[k] for k in ("problem_index", "dataset_index", "problem_id", "library", "passed",
@@ -848,7 +864,8 @@ def eval_accuracy(
         baseline_path=baseline_path, exec_env=exec_env,
         extra_metadata={"precision": _precision(load_in_4bit), "batch_size": batch_size,
                         "decoding": "greedy", "generation_seconds": round(gen_secs, 1),
-                        "torch": torch.__version__},
+                        "torch": torch.__version__, "few_shot": shot_info},
+        model_tag=model_tag,
     )
     generate_benchmark_report()
     return pass_rate
@@ -896,15 +913,16 @@ def rescore(json_path: Path, exec_python: Path | None = None, exec_timeout: int 
         model_path=meta["model_name_or_path"], split=meta.get("split") or {"legacy_split_range": meta.get("split_range")},
         max_new_tokens=meta["max_new_tokens"], results=tasks,
         baseline_path=Path(meta["baseline_compared"]) if meta.get("baseline_compared") else None,
-        exec_env=exec_env,
+        exec_env=exec_env, model_tag=meta["model_tag"],
         extra_metadata={**{k: meta[k] for k in ("precision", "batch_size", "decoding", "generation_seconds",
-                                               "torch") if k in meta},
+                                               "torch", "few_shot") if k in meta},
                         "rescored_from": str(json_path), "original_timestamp": meta["timestamp"]},
     )
     generate_benchmark_report()
 
 
 LATENCY_SEED = 0
+SHOT_SEED = 0
 
 
 def latency_subset(fold: str, n_problems: int) -> list[int]:
@@ -989,6 +1007,10 @@ if __name__ == "__main__":
     parser.add_argument("--limit", type=int, default=None, help="Evaluate only the first N problems of the fold (debugging)")
     parser.add_argument("--max_new_tokens", type=int, default=256, help="Maximum new tokens to generate")
     parser.add_argument("--batch_size", type=int, default=8, help="Generation batch size (accuracy mode)")
+    parser.add_argument("--shots", type=int, default=0,
+                        help="Few-shot prompting: number of DS-1000 examples taken from the train fold (default 0)")
+    parser.add_argument("--tag", type=str, default=None,
+                        help="Result name in the report (default: model dir name, plus -<k>shot with --shots)")
     parser.add_argument("--latency_problems", type=int, default=50, help="Size of the fixed latency subset")
     parser.add_argument("--baseline", type=str, default=None, help="Path to baseline benchmark JSON for token comparison")
     parser.add_argument("--load_in_4bit", action="store_true", help="Load model in 4-bit (default: 16-bit, as shipped)")
@@ -1015,7 +1037,7 @@ if __name__ == "__main__":
         # Auto-detect baseline if comparing a fine-tuned model and no baseline was explicitly passed
         if base_path is None:
             default_base = Path("eval_results/Qwen2.5-3B-Instruct_latest.json")
-            if default_base.exists() and "Qwen2.5-3B-Instruct" not in args.model:
+            if default_base.exists() and (args.shots or "Qwen2.5-3B-Instruct" not in args.model):
                 base_path = default_base
                 print(f"Auto-detected baseline run: {base_path}")
 
@@ -1030,4 +1052,6 @@ if __name__ == "__main__":
             exec_timeout=args.exec_timeout,
             batch_size=args.batch_size,
             workers=args.workers,
+            shots=args.shots,
+            model_tag=args.tag,
         )

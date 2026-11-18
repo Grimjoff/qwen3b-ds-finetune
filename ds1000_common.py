@@ -27,23 +27,62 @@ def solution_indent(context: str) -> str:
     return m.group(1) if m else ""
 
 
-def build_ds1000_prompt(raw_prompt: str) -> str:
-    """Prompt up to the assistant turn. Use this for both training and inference."""
+def _user_turn(raw_prompt: str) -> str:
     problem, context = split_ds1000_prompt(raw_prompt)
-    user = f"{problem}\n\nCode context:\n```python\n{context}\n```"
-    return (
-        f"<|im_start|>system\n{SYSTEM_PROMPT}<|im_end|>\n"
-        f"<|im_start|>user\n{user}<|im_end|>\n"
-        f"<|im_start|>assistant\n"
-    )
+    return f"{problem}\n\nCode context:\n```python\n{context}\n```"
+
+
+def reference_body(row) -> str:
+    """Reference solution of a DS-1000 row, indented to fit its BEGIN SOLUTION slot."""
+    _, context = split_ds1000_prompt(row["prompt"])
+    body = textwrap.dedent(row["reference_code"]).strip("\n")
+    return textwrap.indent(body, solution_indent(context))
+
+
+def build_ds1000_prompt(raw_prompt: str, shots: list | None = None) -> str:
+    """Prompt up to the assistant turn. Use this for both training and inference.
+
+    `shots` (optional): DS-1000 rows (dicts with `prompt` and `reference_code`) rendered as earlier
+    user/assistant turns, in the same format as the final question (few-shot prompting, P1.3).
+    Shots must come from the train fold, never from the eval fold. Without shots the prompt is unchanged.
+    """
+    text = f"<|im_start|>system\n{SYSTEM_PROMPT}<|im_end|>\n"
+    for shot in shots or []:
+        text += (f"<|im_start|>user\n{_user_turn(shot['prompt'])}<|im_end|>\n"
+                 f"<|im_start|>assistant\n{reference_body(shot)}<|im_end|>\n")
+    return text + f"<|im_start|>user\n{_user_turn(raw_prompt)}<|im_end|>\n<|im_start|>assistant\n"
 
 
 def build_ds1000_example(row) -> str:
     """Full training text: prompt + indentation-correct solution body."""
-    _, context = split_ds1000_prompt(row["prompt"])
-    body = textwrap.dedent(row["reference_code"]).strip("\n")
-    body = textwrap.indent(body, solution_indent(context))
-    return f"{build_ds1000_prompt(row['prompt'])}{body}<|im_end|>"
+    return f"{build_ds1000_prompt(row['prompt'])}{reference_body(row)}<|im_end|>"
+
+
+def select_shots(rows: list, k: int = 3, seed: int = 0, max_chars: int = 1000) -> list[int]:
+    """Pick `k` few-shot examples from `rows` (the train-fold rows). Deterministic: a seeded shuffle,
+    keeping short problems (prompt + solution <= max_chars) from distinct (library, origin) families and
+    preferring distinct libraries. Returns positions into `rows`."""
+    import random
+    order = list(range(len(rows)))
+    random.Random(seed).shuffle(order)
+    chosen, libs, fams = [], set(), set()
+    for relax in (False, True):  # second pass allows repeating a library
+        for i in order:
+            if len(chosen) == k:
+                break
+            m = rows[i]["metadata"]
+            fam = (m["library"], m["perturbation_origin_id"])
+            if i in chosen or fam in fams or (not relax and m["library"] in libs):
+                continue
+            if len(rows[i]["prompt"]) + len(rows[i]["reference_code"]) > max_chars:
+                continue
+            chosen.append(i)
+            libs.add(m["library"])
+            fams.add(fam)
+    if len(chosen) < k:
+        raise ValueError(f"could only find {len(chosen)} shots of {k}")
+    return chosen
+
 
 def extract_solution(text: str) -> str:
     """Cleans markdown fences, stray backticks, <code> tags, placeholder ellipses, and outer indentation."""
