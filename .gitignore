@@ -26,3 +26,9 @@ processed_ml_dataset/
 *.log
 abc.txt
 
+
+# Training artifacts (P2.2+) and tooling caches
+adapters/
+runs/*/checkpoints/
+.pytest_cache/
+conversation.txt
