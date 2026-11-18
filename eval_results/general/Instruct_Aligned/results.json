@@ -1,0 +1,30 @@
+{
+  "model": ".\\Instruct_Aligned\\",
+  "tag": "Instruct_Aligned",
+  "precision": "16bit",
+  "max_new_tokens": 768,
+  "harness_version": "general-2026-11-18",
+  "timestamp": "2026-11-18T20:03:37",
+  "datasets": {
+    "humaneval": {
+      "n": 164,
+      "truncated": 3
+    },
+    "mbpp": {
+      "n": 378,
+      "truncated": 9
+    }
+  },
+  "results": {
+    "humaneval": {
+      "n": 164,
+      "base_pass": 111,
+      "plus_pass": 105
+    },
+    "mbpp": {
+      "n": 378,
+      "base_pass": 229,
+      "plus_pass": 202
+    }
+  }
+}
