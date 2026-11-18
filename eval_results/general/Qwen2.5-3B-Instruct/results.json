@@ -1,0 +1,30 @@
+{
+  "model": "unsloth/Qwen2.5-3B-Instruct",
+  "tag": "Qwen2.5-3B-Instruct",
+  "precision": "16bit",
+  "max_new_tokens": 768,
+  "harness_version": "general-2026-11-18",
+  "timestamp": "2026-11-18T19:11:51",
+  "datasets": {
+    "humaneval": {
+      "n": 164,
+      "truncated": 1
+    },
+    "mbpp": {
+      "n": 378,
+      "truncated": 0
+    }
+  },
+  "results": {
+    "humaneval": {
+      "n": 164,
+      "base_pass": 121,
+      "plus_pass": 113
+    },
+    "mbpp": {
+      "n": 378,
+      "base_pass": 258,
+      "plus_pass": 226
+    }
+  }
+}
