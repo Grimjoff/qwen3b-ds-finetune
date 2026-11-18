@@ -1,5 +1,6 @@
 from unsloth import FastLanguageModel
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 import json
 import os
@@ -7,7 +8,6 @@ from pathlib import Path
 import re
 import subprocess
 import tempfile
-import textwrap
 from threading import Thread
 import time
 
@@ -200,6 +200,33 @@ if __name__ == "__main__":
     return False, err_msg, err_type, exc_type
 
 
+def default_workers() -> int:
+    """Test-execution parallelism: CPU cores - 1 (at least 1)."""
+    return max(1, (os.cpu_count() or 2) - 1)
+
+
+def run_tests_parallel(jobs: list[dict], workers: int | None = None, progress_every: int = 0) -> list[tuple]:
+    """Run `run_ds1000_test(**job)` for every job in a thread pool (each test is its own subprocess, so
+    threads suffice). Results are returned in job order, so `workers=1` and `workers=N` give identical output.
+    Each job must use a distinct `file_prefix` (script files are kept for debugging).
+    """
+    workers = workers or default_workers()
+    done = 0
+
+    def _run(job):
+        nonlocal done
+        res = run_ds1000_test(**job)
+        done += 1
+        if progress_every and done % progress_every == 0:
+            print(f"  tests: {done}/{len(jobs)}", flush=True)
+        return res
+
+    if workers == 1:
+        return [_run(j) for j in jobs]
+    with ThreadPoolExecutor(workers) as ex:
+        return list(ex.map(_run, jobs))
+
+
 def load_baseline_token_map(baseline_path: Path | None) -> dict[int, int]:
     """Loads a mapping of problem_id -> generated_tokens from a baseline JSON."""
     if not baseline_path or not baseline_path.exists():
@@ -219,6 +246,22 @@ def load_baseline_token_map(baseline_path: Path | None) -> dict[int, int]:
         return {}
 
 
+
+LATENCY_DIR_NAME = "latency"
+
+
+def _percentile(values: list[float], q: float) -> float:
+    return round(float(np.percentile(values, q)), 4) if values else 0.0
+
+
+def _gpu_name() -> str:
+    return torch.cuda.get_device_name(0) if torch.cuda.is_available() else "cpu"
+
+
+def _precision(load_in_4bit: bool) -> str:
+    return "4bit-nf4" if load_in_4bit else "16bit"
+
+
 def save_benchmark_json(
     model_path: str,
     split_range: tuple[int, int],
@@ -227,15 +270,15 @@ def save_benchmark_json(
     baseline_path: Path | None = None,
     eval_results_dir: Path = Path("eval_results"),
     exec_env: dict | None = None,
+    extra_metadata: dict | None = None,
 ) -> Path:
+    """Write an *accuracy* result (no timing; see `save_latency_json`). Task records carry `raw_output`,
+    so the run can be re-scored later with `--rescore` without regenerating."""
     eval_results_dir.mkdir(parents=True, exist_ok=True)
     model_tag = Path(model_path).name
     timestamp_slug = datetime.now().strftime("%Y%m%d_%H%M%S")
     iso_timestamp = datetime.now().isoformat()
 
-    latencies = [r["total"] for r in results]
-    ttfts = [r["ttft"] for r in results]
-    tps_list = [r["tps"] for r in results]
     gen_tokens = [r["generated_tokens"] for r in results]
     prompt_tokens = [r["prompt_tokens"] for r in results]
     pass_count = sum(1 for r in results if r["passed"])
@@ -255,70 +298,51 @@ def save_benchmark_json(
             exception_counts[exc] = exception_counts.get(exc, 0) + 1
     exception_counts = dict(sorted(exception_counts.items(), key=lambda kv: (-kv[1], kv[0])))
 
-    # Stop conditions
     stopped_by_eos_cnt = sum(1 for r in results if r.get("stop_reason") == "EOS_TOKEN")
     natural_stop_rate = (stopped_by_eos_cnt / total_count * 100) if total_count > 0 else 0.0
 
-    # Token comparison vs baseline if available
     token_deltas = [r["token_delta_vs_base_pct"] for r in results if r.get("token_delta_vs_base_pct") is not None]
     avg_token_delta = round(float(np.mean(token_deltas)), 2) if token_deltas else None
 
-    # Group by library
-    lib_data = {}
+    lib_data: dict[str, dict] = {}
     for r in results:
-        lib = r["library"]
-        if lib not in lib_data:
-            lib_data[lib] = {"passed": 0, "total": 0, "latencies": [], "tps": [], "tokens": []}
-        lib_data[lib]["total"] += 1
-        if r["passed"]:
-            lib_data[lib]["passed"] += 1
-        lib_data[lib]["latencies"].append(r["total"])
-        lib_data[lib]["tps"].append(r["tps"])
-        lib_data[lib]["tokens"].append(r["generated_tokens"])
-
-    per_library = {}
-    for lib, data in lib_data.items():
-        per_library[lib] = {
-            "passed": data["passed"],
-            "total": data["total"],
-            "pass_rate_pct": round(data["passed"] / data["total"] * 100, 2),
-            "avg_generated_tokens": round(float(np.mean(data["tokens"])), 1),
-            "avg_latency_sec": round(float(np.mean(data["latencies"])), 4),
-            "avg_speed_tps": round(float(np.mean(data["tps"])), 2),
+        d = lib_data.setdefault(r["library"], {"passed": 0, "total": 0, "tokens": []})
+        d["total"] += 1
+        d["passed"] += bool(r["passed"])
+        d["tokens"].append(r["generated_tokens"])
+    per_library = {
+        lib: {
+            "passed": d["passed"],
+            "total": d["total"],
+            "pass_rate_pct": round(d["passed"] / d["total"] * 100, 2),
+            "avg_generated_tokens": round(float(np.mean(d["tokens"])), 1),
         }
-
-    peak_vram_mb = max((r.get("peak_vram_mb", 0.0) for r in results), default=0.0)
-    ttft_latency_ratios = [(r["ttft"] / r["total"]) for r in results if r["total"] > 0]
-    avg_ttft_ratio = round(float(np.mean(ttft_latency_ratios)), 4) if ttft_latency_ratios else 0.0
+        for lib, d in lib_data.items()
+    }
 
     benchmark_record = {
         "metadata": {
+            "mode": "accuracy",
             "model_name_or_path": model_path,
             "model_tag": model_tag,
             "timestamp": iso_timestamp,
             "split_range": list(split_range),
             "total_evaluated": total_count,
             "max_new_tokens": max_new_tokens,
-            "gpu_device": torch.cuda.get_device_name(0) if torch.cuda.is_available() else "cpu",
+            "gpu_device": _gpu_name(),
             "baseline_compared": str(baseline_path) if baseline_path else None,
             "exec_env": exec_env,
+            **(extra_metadata or {}),
         },
         "summary": {
             "pass_at_1_pct": round(pass_rate, 2),
             "passed_count": pass_count,
             "total_count": total_count,
-            "avg_generated_tokens": round(float(np.mean(gen_tokens)), 1),
-            "median_generated_tokens": round(float(np.median(gen_tokens)), 1),
-            "avg_prompt_tokens": round(float(np.mean(prompt_tokens)), 1),
+            "avg_generated_tokens": round(float(np.mean(gen_tokens)), 1) if gen_tokens else 0.0,
+            "median_generated_tokens": round(float(np.median(gen_tokens)), 1) if gen_tokens else 0.0,
+            "avg_prompt_tokens": round(float(np.mean(prompt_tokens)), 1) if prompt_tokens else 0.0,
             "avg_token_reduction_vs_base_pct": avg_token_delta,
-            "avg_ttft_sec": round(float(np.mean(ttfts)), 4),
-            "avg_speed_tps": round(float(np.mean(tps_list)), 2),
-            "avg_latency_sec": round(float(np.mean(latencies)), 4),
-            "latency_p50_sec": round(float(np.percentile(latencies, 50)), 4),
-            "latency_p95_sec": round(float(np.percentile(latencies, 95)), 4),
-            "ttft_to_latency_ratio": avg_ttft_ratio,
             "natural_stop_rate_pct": round(natural_stop_rate, 1),
-            "peak_vram_mb": round(peak_vram_mb, 1),
             "error_taxonomy": error_counts,
             "exception_types": exception_counts,
         },
@@ -330,14 +354,52 @@ def save_benchmark_json(
 
     run_path = eval_results_dir / f"{model_tag}_{timestamp_slug}.json"
     latest_path = eval_results_dir / f"{model_tag}_latest.json"
-
-    with open(run_path, "w", encoding="utf-8") as f:
-        json.dump(benchmark_record, f, indent=2)
-
-    with open(latest_path, "w", encoding="utf-8") as f:
-        json.dump(benchmark_record, f, indent=2)
+    for p in (run_path, latest_path):
+        with open(p, "w", encoding="utf-8") as f:
+            json.dump(benchmark_record, f, indent=2)
 
     print(f"Benchmark results saved to:\n  - {run_path}\n  - {latest_path}")
+    return run_path
+
+
+def save_latency_json(
+    model_path: str,
+    results: list[dict],
+    metadata: dict,
+    eval_results_dir: Path = Path("eval_results"),
+) -> Path:
+    """Write a *latency* result to eval_results/latency/ (not picked up by the accuracy leaderboard)."""
+    out_dir = eval_results_dir / LATENCY_DIR_NAME
+    out_dir.mkdir(parents=True, exist_ok=True)
+    model_tag = Path(model_path).name
+
+    ttfts = [r["ttft"] for r in results]
+    totals = [r["total"] for r in results]
+    tps = [r["tps"] for r in results if r["tps"] > 0]
+    gen_tokens = [r["generated_tokens"] for r in results]
+    record = {
+        "metadata": {"mode": "latency", "model_name_or_path": model_path, "model_tag": model_tag,
+                     "timestamp": datetime.now().isoformat(), "gpu_device": _gpu_name(),
+                     "total_evaluated": len(results), **metadata},
+        "summary": {
+            "avg_generated_tokens": round(float(np.mean(gen_tokens)), 1),
+            "ttft_p50_sec": _percentile(ttfts, 50),
+            "ttft_p95_sec": _percentile(ttfts, 95),
+            "decode_tps_p50": round(float(np.percentile(tps, 50)), 2) if tps else 0.0,
+            "decode_tps_mean": round(float(np.mean(tps)), 2) if tps else 0.0,
+            "latency_p50_sec": _percentile(totals, 50),
+            "latency_p95_sec": _percentile(totals, 95),
+            "latency_mean_sec": round(float(np.mean(totals)), 4),
+            "peak_vram_mb": round(max(r["peak_vram_mb"] for r in results), 1),
+        },
+        "tasks": results,
+    }
+    slug = datetime.now().strftime("%Y%m%d_%H%M%S")
+    run_path = out_dir / f"{model_tag}_{slug}.json"
+    latest_path = out_dir / f"{model_tag}_latest.json"
+    for p in (run_path, latest_path):
+        p.write_text(json.dumps(record, indent=2), encoding="utf-8")
+    print(f"Latency results saved to:\n  - {run_path}\n  - {latest_path}")
     return run_path
 
 
@@ -353,107 +415,108 @@ def _reference_check_line() -> str:
         return "- **Harness validation**: not yet run (`python scripts/check_references.py`)."
 
 
+def _latest_runs(directory: Path, glob: str = "*.json") -> list[dict]:
+    """Newest result per model_tag among the timestamped JSONs of `directory` (falls back to *_latest)."""
+    runs: dict[str, dict] = {}
+    for pattern_filter in (lambda n: not n.endswith("_latest.json"), lambda n: n.endswith("_latest.json")):
+        for p in sorted(directory.glob(glob)):
+            if not pattern_filter(p.name):
+                continue
+            try:
+                data = json.loads(p.read_text(encoding="utf-8"))
+                tag, ts = data["metadata"]["model_tag"], data["metadata"]["timestamp"]
+            except Exception as e:
+                print(f"Warning: Failed to parse {p}: {e}")
+                continue
+            if tag not in runs or ts > runs[tag]["metadata"]["timestamp"]:
+                runs[tag] = data
+        if runs:
+            break
+    return list(runs.values())
+
+
 def generate_benchmark_report(
     eval_results_dir: Path = Path("eval_results"),
     output_md_path: Path = Path("BENCHMARK.md"),
 ):
-    """Scans all JSON results in eval_results_dir and compiles a production BENCHMARK.md."""
+    """Compile BENCHMARK.md: accuracy leaderboard from eval_results/*.json, latency table from
+    eval_results/latency/*.json."""
     if not eval_results_dir.exists():
         print(f"No results directory found at {eval_results_dir}")
         return
 
-    model_runs = {}
-    for p in sorted(eval_results_dir.glob("*.json")):
-        if p.name.endswith("_latest.json"):
-            continue
-        try:
-            with open(p, "r", encoding="utf-8") as f:
-                data = json.load(f)
-            model_tag = data["metadata"]["model_tag"]
-            ts = data["metadata"]["timestamp"]
-            if model_tag not in model_runs or ts > model_runs[model_tag]["metadata"]["timestamp"]:
-                model_runs[model_tag] = data
-        except Exception as e:
-            print(f"Warning: Failed to parse {p}: {e}")
-
-    if not model_runs:
-        for p in eval_results_dir.glob("*_latest.json"):
-            try:
-                with open(p, "r", encoding="utf-8") as f:
-                    data = json.load(f)
-                model_tag = data["metadata"]["model_tag"]
-                model_runs[model_tag] = data
-            except Exception:
-                pass
-
-    if not model_runs:
+    sorted_models = sorted(_latest_runs(eval_results_dir), key=lambda x: x["summary"]["pass_at_1_pct"], reverse=True)
+    if not sorted_models:
         print("No valid benchmark JSON files found.")
         return
-
-    # Sort models by Pass@1 descending
-    sorted_models = sorted(
-        model_runs.values(),
-        key=lambda x: x["summary"]["pass_at_1_pct"],
-        reverse=True,
-    )
+    latency_runs = sorted(_latest_runs(eval_results_dir / LATENCY_DIR_NAME), key=lambda x: x["metadata"]["model_tag"])
 
     lines = [
         "# DS-1000 Benchmark Leaderboard",
         "",
-        "> Automated benchmark evaluation across Pandas, NumPy, and Scikit-Learn data science tasks.",
-        "> Harness constraints: `max_new_tokens=256`, explicit `<|im_end|>` termination, tests executed in the pinned DS-1000 environment (`requirements-exec.txt`).",
+        "> Automated benchmark evaluation on DS-1000. Accuracy and latency are measured separately.",
+        "> Harness constraints: `max_new_tokens=256`, greedy decoding, explicit `<|im_end|>` termination, tests executed in the pinned DS-1000 environment (`requirements-exec.txt`).",
         "",
-        "## Overall Leaderboard (Unseen Split)",
+        "## Accuracy Leaderboard (Unseen Split)",
         "",
-        "| Model | Pass@1 (%) | Solved / Total | Avg Tokens | Token Δ vs Base | Avg TTFT (s) | Avg Speed (tok/s) | Avg Latency (s) | Latency p95 (s) | Peak VRAM | Last Evaluated |",
-        "| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :--- |",
+        "| Model | Precision | Pass@1 (%) | Solved / Total | Avg Tokens | Token Δ vs Base | Natural Stop % | Last Evaluated |",
+        "| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :--- |",
     ]
 
     for run in sorted_models:
         meta = run["metadata"]
         summ = run["summary"]
         ts_display = meta["timestamp"].split("T")[0] if "T" in meta["timestamp"] else meta["timestamp"][:10]
-        
+
         token_delta_str = "Baseline"
         if summ.get("avg_token_reduction_vs_base_pct") is not None:
             val = summ["avg_token_reduction_vs_base_pct"]
             sign = "+" if val > 0 else ""
             token_delta_str = f"**{sign}{val:.1f}%**"
 
-        vram_str = f"{summ.get('peak_vram_mb', 0.0):.0f} MB" if summ.get("peak_vram_mb") else "N/A"
-        avg_toks_str = f"{summ.get('avg_generated_tokens', 0.0):.1f}"
-
-        row = (
+        lines.append(
             f"| **`{meta['model_tag']}`** "
+            f"| {meta.get('precision', 'n/a')} "
             f"| **{summ['pass_at_1_pct']:.1f}%** "
             f"| {summ['passed_count']}/{summ['total_count']} "
-            f"| {avg_toks_str} "
+            f"| {summ.get('avg_generated_tokens', 0.0):.1f} "
             f"| {token_delta_str} "
-            f"| {summ.get('avg_ttft_sec', 0.0):.3f}s "
-            f"| {summ['avg_speed_tps']:.2f} "
-            f"| {summ['avg_latency_sec']:.2f}s "
-            f"| {summ.get('latency_p95_sec', 0.0):.2f}s "
-            f"| {vram_str} "
+            f"| {summ.get('natural_stop_rate_pct', 0.0):.1f}% "
             f"| {ts_display} |"
         )
-        lines.append(row)
 
-    # Error Taxonomy Table
+    # Latency table (separate protocol: fixed subset, batch size 1, warmup)
+    lines.extend(["", "## Latency (fixed subset, batch size 1)", ""])
+    if latency_runs:
+        lines.extend([
+            "> Only compare rows with the same precision and backend. Latency mixes \"fewer tokens\" with \"cheaper per token\"; see Avg Tokens.",
+            "",
+            "| Model | Precision | Problems | Avg Tokens | TTFT p50 (s) | Decode tok/s (p50) | Latency p50 (s) | Latency p95 (s) | Peak VRAM | GPU |",
+            "| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :--- |",
+        ])
+        for run in latency_runs:
+            m, s = run["metadata"], run["summary"]
+            lines.append(
+                f"| `{m['model_tag']}` | {m.get('precision', 'n/a')} | {m['total_evaluated']} "
+                f"| {s['avg_generated_tokens']:.1f} | {s['ttft_p50_sec']:.3f} | {s['decode_tps_p50']:.1f} "
+                f"| {s['latency_p50_sec']:.2f} | {s['latency_p95_sec']:.2f} | {s['peak_vram_mb']:.0f} MB "
+                f"| {m.get('gpu_device', 'n/a')} |"
+            )
+    else:
+        lines.append("No latency runs yet (`python eval_ds1000.py --mode latency --model <path>`).")
+
     lines.extend([
         "",
-        "## Failure Taxonomy & Termination Metrics",
+        "## Failure Taxonomy",
         "",
-        "| Model | Syntax Errors | Assertion Errors | Runtime Errors | Timeouts | Natural Stop % |",
-        "| :--- | :---: | :---: | :---: | :---: | :---: |",
+        "| Model | Syntax Errors | Assertion Errors | Runtime Errors | Timeouts |",
+        "| :--- | :---: | :---: | :---: | :---: |",
     ])
-
     for run in sorted_models:
-        tag = run["metadata"]["model_tag"]
-        summ = run["summary"]
-        tax = summ.get("error_taxonomy", {})
-        nat_stop = f"{summ.get('natural_stop_rate_pct', 0.0):.1f}%"
+        tax = run["summary"].get("error_taxonomy", {})
         lines.append(
-            f"| `{tag}` | {tax.get('SYNTAX_ERROR', 0)} | {tax.get('ASSERTION_ERROR', 0)} | {tax.get('RUNTIME_ERROR', 0)} | {tax.get('TIMEOUT', 0)} | {nat_stop} |"
+            f"| `{run['metadata']['model_tag']}` | {tax.get('SYNTAX_ERROR', 0)} | {tax.get('ASSERTION_ERROR', 0)} "
+            f"| {tax.get('RUNTIME_ERROR', 0)} | {tax.get('TIMEOUT', 0)} |"
         )
 
     # Top raw exception types (runs from before P0.4 have no `exception_types`)
@@ -469,21 +532,19 @@ def generate_benchmark_report(
         top = ", ".join(f"{k} ({v})" for k, v in list(exc.items())[:5]) if exc else "n/a"
         lines.append(f"| `{run['metadata']['model_tag']}` | {top} |")
 
-    # Per-Library Table
     lines.extend([
         "",
         "## Per-Library Performance",
         "",
-        "| Model | Library | Pass@1 (%) | Solved / Total | Avg Tokens | Avg Speed (tok/s) | Avg Latency (s) |",
-        "| :--- | :--- | :---: | :---: | :---: | :---: | :---: |",
+        "| Model | Library | Pass@1 (%) | Solved / Total | Avg Tokens |",
+        "| :--- | :--- | :---: | :---: | :---: |",
     ])
-
     for run in sorted_models:
         tag = run["metadata"]["model_tag"]
         for lib, data in run.get("per_library", {}).items():
-            toks = f"{data.get('avg_generated_tokens', 0.0):.1f}"
             lines.append(
-                f"| `{tag}` | {lib} | {data['pass_rate_pct']:.1f}% | {data['passed']}/{data['total']} | {toks} | {data['avg_speed_tps']:.1f} | {data['avg_latency_sec']:.2f}s |"
+                f"| `{tag}` | {lib} | {data['pass_rate_pct']:.1f}% | {data['passed']}/{data['total']} "
+                f"| {data.get('avg_generated_tokens', 0.0):.1f} |"
             )
 
     lines.extend([
@@ -491,13 +552,14 @@ def generate_benchmark_report(
         "## Evaluation Methodology",
         "- **Evaluation Split**: Unseen `test[0:150]` of `xlangai/DS-1000` (zero overlap with training set).",
         "- **Prompting**: ChatML `<|im_start|>user ... <|im_end|><|im_start|>assistant` with problem code context prefilled directly before `BEGIN SOLUTION`.",
-        "- **Precision**: Models are loaded in 16-bit (pass `--load_in_4bit` for 4-bit). Solutions are re-indented to fit the `[insert]` slot of DS-1000 `def f(...)` problems.",
+        "- **Precision**: Models are loaded in 16-bit (pass `--load_in_4bit` for 4-bit); the precision is recorded per run. Solutions are re-indented to fit the `[insert]` slot of DS-1000 `def f(...)` problems.",
+        "- **Accuracy mode**: batched greedy generation (left padding, no streamer). Raw model outputs are stored in the result JSON; `--rescore <json>` re-runs the tests on them after a harness change, without regenerating. Batched greedy can flip a few problems versus single-prompt generation through padding/batching numerics.",
+        "- **Latency mode**: fixed subset (first 50 problems by default), warmup, batch size 1, streamed generation; TTFT, decode tok/s and end-to-end latency (p50/p95) plus peak VRAM. No tests are run.",
         "- **Execution Testing**: Code verified against original DS-1000 test cases with strict assertion checks, "
-        "each problem in its own process and temp working dir, using a Python 3.10 interpreter pinned to the official "
+        "each problem in its own process and temp working dir (run in parallel, CPU cores - 1 workers), using a Python 3.10 interpreter pinned to the official "
         "DS-1000 library versions (pandas 1.5.3, numpy 1.26.4, ...; see `requirements-exec.txt`). "
         "Interpreter and library versions are recorded in each result JSON (`metadata.exec_env`).",
         _reference_check_line(),
-        "- **Telemetry**: Real-time TTFT and tok/s tracked via `TextIteratorStreamer` with explicit `<|im_end|>` termination.",
         "",
         f"*Report generated automatically on {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}.*",
     ])
@@ -506,7 +568,111 @@ def generate_benchmark_report(
     print(f"Updated benchmark report: {output_md_path.resolve()}")
 
 
-def benchmark_ds1000(
+# --- Model loading / generation --------------------------------------------------------------
+
+def load_model(model_path: str, load_in_4bit: bool):
+    """Load model + tokenizer for inference. Returns (model, tokenizer, stop_token_ids)."""
+    print(f"Loading model: {model_path} ({_precision(load_in_4bit)})...")
+    model, tokenizer = FastLanguageModel.from_pretrained(
+        model_name=model_path,
+        max_seq_length=2048,
+        load_in_4bit=load_in_4bit,
+    )
+    FastLanguageModel.for_inference(model)
+    model.generation_config.max_length = None  # don't let a default max_length cap generation
+
+    stop_token_ids = [tokenizer.eos_token_id, tokenizer.convert_tokens_to_ids("<|im_end|>")]
+    if tokenizer.convert_tokens_to_ids("<|endoftext|>") is not None:
+        stop_token_ids.append(tokenizer.convert_tokens_to_ids("<|endoftext|>"))
+    stop_token_ids = sorted(set(tid for tid in stop_token_ids if tid is not None))
+    return model, tokenizer, stop_token_ids
+
+
+def generate_batched(model, tokenizer, prompts: list[str], stop_token_ids: list[int],
+                     max_new_tokens: int, batch_size: int) -> list[dict]:
+    """Greedy batched generation with left padding. Prompts are processed in length-sorted batches
+    (less padding) and results are returned in the original order.
+
+    Per prompt: raw_output (special tokens stripped), prompt_tokens, generated_tokens (stop token not
+    counted, like the streamer-based count it replaces) and stop_reason (EOS_TOKEN | MAX_TOKENS).
+    """
+    tokenizer.padding_side = "left"
+    if tokenizer.pad_token_id is None:
+        tokenizer.pad_token = tokenizer.eos_token
+    terminators = set(stop_token_ids) | {tokenizer.pad_token_id}
+
+    lengths = [len(tokenizer(p)["input_ids"]) for p in prompts]
+    order = sorted(range(len(prompts)), key=lambda i: lengths[i])
+    out: list[dict | None] = [None] * len(prompts)
+
+    for b in range(0, len(order), batch_size):
+        idxs = order[b:b + batch_size]
+        enc = tokenizer([prompts[i] for i in idxs], return_tensors="pt", padding=True).to("cuda")
+        in_len = enc["input_ids"].shape[1]
+        with torch.no_grad():
+            gen = model.generate(
+                **enc, max_new_tokens=max_new_tokens, do_sample=False,
+                eos_token_id=stop_token_ids, pad_token_id=tokenizer.pad_token_id,
+            )
+        for row, i in zip(gen[:, in_len:].tolist(), idxs):
+            n, hit_stop = len(row), False
+            for k, tid in enumerate(row):
+                if tid in terminators:
+                    n, hit_stop = k, True
+                    break
+            out[i] = {
+                "raw_output": tokenizer.decode(row[:n], skip_special_tokens=True),
+                "prompt_tokens": lengths[i],
+                "generated_tokens": n,
+                "stop_reason": "EOS_TOKEN" if hit_stop else "MAX_TOKENS",
+            }
+        print(f"  generated {min(b + batch_size, len(order))}/{len(order)}", flush=True)
+        del enc, gen
+        torch.cuda.empty_cache()
+    return out
+
+
+# --- Scoring (shared by fresh runs and --rescore) ---------------------------------------------
+
+def score_rows(rows: list, tasks: list[dict], output_dir: Path, exec_python: Path,
+               exec_timeout: int, workers: int | None) -> None:
+    """Run the DS-1000 tests for `tasks[i]` (needs `raw_output`) against dataset row `rows[i]` in parallel and
+    fill in passed/status/error_type/exception_type."""
+    jobs = []
+    for i, (row, t) in enumerate(zip(rows, tasks)):
+        solution = fit_solution_to_context(extract_solution(t["raw_output"]), row["code_context"])
+        jobs.append(dict(
+            prompt_text=row["prompt"], code_context=row["code_context"], solution=solution,
+            raw_output=t["raw_output"], save_dir=output_dir,
+            file_prefix=f"{t['problem_index']:03d}_{t['library']}_p{t['problem_id']}",
+            exec_python=exec_python, timeout=exec_timeout,
+        ))
+    workers = workers or default_workers()
+    print(f"Running {len(jobs)} tests with {workers} workers...")
+    t0 = time.perf_counter()
+    results = run_tests_parallel(jobs, workers, progress_every=50)
+    print(f"Tests finished in {time.perf_counter() - t0:.0f}s")
+    for t, (passed, status, error_type, exception_type) in zip(tasks, results):
+        t.update(passed=passed, status=status, error_type=error_type, exception_type=exception_type)
+
+
+def print_scorecard(model_path: str, results: list[dict]) -> float:
+    pass_count = sum(1 for r in results if r["passed"])
+    pass_rate = pass_count / len(results) * 100
+    print("\n=== DS-1000 ACCURACY SCORECARD ===")
+    print(f"Model:       {model_path}")
+    print(f"Pass@1:      {pass_rate:.1f}% ({pass_count}/{len(results)})")
+    print(f"Avg Tokens:  {sum(r['generated_tokens'] for r in results) / len(results):.1f}")
+    return pass_rate
+
+
+def _load_rows(ds, indices: list[int]) -> list:
+    return [ds[i] for i in indices]
+
+
+# --- Modes ------------------------------------------------------------------------------------
+
+def eval_accuracy(
     model_path: str,
     split_range=(0, 150),
     max_new_tokens: int = 256,
@@ -514,7 +680,10 @@ def benchmark_ds1000(
     load_in_4bit: bool = False,
     exec_python: Path | None = None,
     exec_timeout: int = 60,
+    batch_size: int = 8,
+    workers: int | None = None,
 ):
+    """Accuracy mode: batched greedy generation, then parallel tests. Stores raw outputs."""
     # Validate the execution env *before* loading the model: a broken env must fail loudly.
     exec_python = Path(exec_python) if exec_python else default_exec_python()
     exec_env = probe_exec_env(exec_python)
@@ -522,174 +691,205 @@ def benchmark_ds1000(
     print(f"Execution env: {exec_env['executable']} (Python {exec_env['python']}, "
           f"pandas {exec_env['libs']['pandas']}, numpy {exec_env['libs']['numpy']})")
 
-    print(f"Loading model: {model_path}...")
-    model, tokenizer = FastLanguageModel.from_pretrained(
-        model_name=model_path,
-        max_seq_length=2048,
-        load_in_4bit=load_in_4bit,
-    )
-    FastLanguageModel.for_inference(model)
-
-    # Disable max_length cap in generation config
-    model.generation_config.max_length = None
-
-    stop_token_ids = [tokenizer.eos_token_id, tokenizer.convert_tokens_to_ids("<|im_end|>")]
-    if tokenizer.convert_tokens_to_ids("<|endoftext|>") is not None:
-        stop_token_ids.append(tokenizer.convert_tokens_to_ids("<|endoftext|>"))
-    stop_token_ids = list(set(tid for tid in stop_token_ids if tid is not None))
-
-    # Baseline token map if comparison requested
+    model, tokenizer, stop_token_ids = load_model(model_path, load_in_4bit)
     base_tokens_map = load_baseline_token_map(baseline_path)
-
-    # Warmup pass
-    warmup_inputs = tokenizer(
-        ["<|im_start|>user\nhi<|im_end|>\n<|im_start|>assistant\n"],
-        return_tensors="pt"
-    ).to("cuda")
-    model.generate(**warmup_inputs, max_new_tokens=5, do_sample=False, eos_token_id=stop_token_ids)
-    torch.cuda.synchronize()
 
     start_idx, end_idx = split_range
     print(f"Fetching xlangai/DS-1000 test split [{start_idx}:{end_idx}]...")
     ds = load_dataset("xlangai/DS-1000", split="test")
-    eval_slice = ds.select(range(start_idx, end_idx))
+    indices = list(range(start_idx, end_idx))
+    rows = _load_rows(ds, indices)
 
-    results = []
-    model_tag = Path(model_path).name
-    output_dir = Path("eval_outputs") / model_tag
+    t0 = time.perf_counter()
+    prompts = [build_ds1000_prompt(r["prompt"]) for r in rows]
+    gens = generate_batched(model, tokenizer, prompts, stop_token_ids, max_new_tokens, batch_size)
+    gen_secs = time.perf_counter() - t0
+    print(f"Generation finished in {gen_secs:.0f}s (batch size {batch_size})")
 
-    for i, row in enumerate(eval_slice):
-        lib = row["metadata"]["library"]
-        problem_id = row["metadata"].get("problem_id", start_idx + i)
-        chat_prompt = build_ds1000_prompt(row["prompt"])
-        inputs = tokenizer([chat_prompt], return_tensors="pt").to("cuda")
-        prompt_len = int(inputs["input_ids"].shape[-1])
-        streamer = TextIteratorStreamer(tokenizer, skip_prompt=True, skip_special_tokens=True)
+    # Free the GPU before the CPU-bound test phase.
+    del model
+    torch.cuda.empty_cache()
 
-        torch.cuda.reset_peak_memory_stats()
-        thread = Thread(
-            target=model.generate,
-            kwargs=dict(
-                **inputs,
-                streamer=streamer,
-                max_new_tokens=max_new_tokens,
-                temperature=0.0,
-                do_sample=False,
-                eos_token_id=stop_token_ids,
-            ),
-        )
-
-        torch.cuda.synchronize()
-        start = time.perf_counter()
-        thread.start()
-
-        ttft = None
-        tokens, raw_output = 0, ""
-        for tok in streamer:
-            if ttft is None and tok != "":
-                ttft = time.perf_counter() - start
-            raw_output += tok
-            tokens += 1
-
-        thread.join()
-        torch.cuda.synchronize()
-        total_time = time.perf_counter() - start
-        peak_vram = torch.cuda.max_memory_allocated() / (1024 ** 2) if torch.cuda.is_available() else 0.0
-
-        if ttft is None:
-            ttft = total_time
-
-        gen_time = max(total_time - ttft, 1e-6)
-        tps = (tokens - 1) / gen_time if tokens > 1 else 0.0
-
-        # Determine stop reason
-        stop_reason = "MAX_TOKENS" if tokens >= max_new_tokens else "EOS_TOKEN"
-
-        # Compare tokens against baseline for this specific problem
-        token_delta_pct = None
-        if problem_id in base_tokens_map and base_tokens_map[problem_id] > 0:
-            base_toks = base_tokens_map[problem_id]
-            token_delta_pct = round(((tokens - base_toks) / base_toks) * 100, 2)
-
-        solution = fit_solution_to_context(extract_solution(raw_output), row["code_context"])
-        file_prefix = f"{i+1:03d}_{lib}_p{problem_id}"
-        passed, status, error_type, exception_type = run_ds1000_test(
-            prompt_text=row["prompt"],
-            code_context=row["code_context"],
-            solution=solution,
-            raw_output=raw_output,
-            save_dir=output_dir,
-            file_prefix=file_prefix,
-            exec_python=exec_python,
-            timeout=exec_timeout,
-        )
-
-        record = {
+    tasks = []
+    for i, (idx, row, g) in enumerate(zip(indices, rows, gens)):
+        problem_id = row["metadata"].get("problem_id", idx)
+        toks = g["generated_tokens"]
+        delta = None
+        if base_tokens_map.get(problem_id, 0) > 0:
+            delta = round((toks - base_tokens_map[problem_id]) / base_tokens_map[problem_id] * 100, 2)
+        tasks.append({
             "problem_index": i + 1,
+            "dataset_index": idx,
             "problem_id": problem_id,
-            "library": lib,
-            "passed": passed,
-            "status": status,
-            "error_type": error_type,
-            "exception_type": exception_type,
-            "prompt_tokens": prompt_len,
-            "generated_tokens": tokens,
-            "stop_reason": stop_reason,
-            "token_delta_vs_base_pct": token_delta_pct,
-            "ttft": round(ttft, 4),
-            "tps": round(tps, 2),
-            "total": round(total_time, 4),
-            "peak_vram_mb": round(peak_vram, 1),
-        }
-        results.append(record)
+            "library": row["metadata"]["library"],
+            "prompt_tokens": g["prompt_tokens"],
+            "generated_tokens": toks,
+            "stop_reason": g["stop_reason"],
+            "token_delta_vs_base_pct": delta,
+            "raw_output": g["raw_output"],
+        })
 
-        delta_msg = f" | Δtok: {token_delta_pct}%" if token_delta_pct is not None else ""
-        print(f"[{i+1}/{len(eval_slice)} | {lib}] {status} ({error_type}) | Toks: {tokens}{delta_msg} | TTFT: {ttft:.2f}s | TPS: {tps:.1f} | Lat: {total_time:.2f}s")
+    output_dir = Path("eval_outputs") / Path(model_path).name
+    score_rows(rows, tasks, output_dir, exec_python, exec_timeout, workers)
+    # Put the verdict fields next to the identifying ones in the JSON (cosmetic).
+    results = [{**{k: t[k] for k in ("problem_index", "dataset_index", "problem_id", "library", "passed",
+                                      "status", "error_type", "exception_type")},
+                **{k: v for k, v in t.items() if k not in ("passed", "status", "error_type", "exception_type",
+                                                           "problem_index", "dataset_index", "problem_id",
+                                                           "library")}} for t in tasks]
 
-    pass_count = sum(1 for r in results if r["passed"])
-    pass_rate = (pass_count / len(results)) * 100
-    avg_tokens = sum(r["generated_tokens"] for r in results) / len(results)
-
-    print("\n=== DS-1000 BENCHMARK SCORECARD ===")
-    print(f"Model:       {model_path}")
-    print(f"Pass@1:      {pass_rate:.1f}% ({pass_count}/{len(results)})")
-    print(f"Avg Tokens:  {avg_tokens:.1f}")
-    print(f"Avg TTFT:    {sum(r['ttft'] for r in results)/len(results):.3f}s")
-    print(f"Avg Speed:   {sum(r['tps'] for r in results)/len(results):.2f} tok/s")
-    print(f"Avg Latency: {sum(r['total'] for r in results)/len(results):.2f}s")
-
-    # Save structured JSON
+    pass_rate = print_scorecard(model_path, results)
     save_benchmark_json(
-        model_path=model_path,
-        split_range=split_range,
-        max_new_tokens=max_new_tokens,
-        results=results,
-        baseline_path=baseline_path,
-        exec_env=exec_env,
+        model_path=model_path, split_range=split_range, max_new_tokens=max_new_tokens, results=results,
+        baseline_path=baseline_path, exec_env=exec_env,
+        extra_metadata={"precision": _precision(load_in_4bit), "batch_size": batch_size,
+                        "decoding": "greedy", "generation_seconds": round(gen_secs, 1),
+                        "torch": torch.__version__},
     )
+    generate_benchmark_report()
+    return pass_rate
 
-    # Regenerate summary report
+
+def rescore(json_path: Path, exec_python: Path | None = None, exec_timeout: int = 60,
+            workers: int | None = None):
+    """Re-run the tests on the stored raw outputs of an earlier accuracy run (e.g. after a harness
+    change). No GPU or model needed. Writes a new result JSON and reports flips versus the old verdicts."""
+    data = json.loads(Path(json_path).read_text(encoding="utf-8"))
+    old_tasks = data["tasks"]
+    if not old_tasks or any("raw_output" not in t for t in old_tasks):
+        raise SystemExit(f"{json_path} has no stored raw outputs (produced by an older harness); "
+                         "it can't be re-scored. Re-run the evaluation instead.")
+
+    exec_python = Path(exec_python) if exec_python else default_exec_python()
+    exec_env = probe_exec_env(exec_python)
+    exec_env["timeout_sec"] = exec_timeout
+    print(f"Execution env: {exec_env['executable']} (Python {exec_env['python']})")
+
+    meta = data["metadata"]
+    ds = load_dataset("xlangai/DS-1000", split="test")
+    start = meta["split_range"][0]
+    indices = [t.get("dataset_index", start + t["problem_index"] - 1) for t in old_tasks]
+    rows = _load_rows(ds, indices)
+    for t, r in zip(old_tasks, rows):
+        if r["metadata"]["library"] != t["library"] or r["metadata"].get("problem_id") != t["problem_id"]:
+            raise SystemExit(f"Dataset mismatch at index {t.get('dataset_index')}: stored problem "
+                             f"{t['problem_id']} ({t['library']}) != dataset {r['metadata'].get('problem_id')}")
+
+    tasks = [dict(t) for t in old_tasks]
+    output_dir = Path("eval_outputs") / meta["model_tag"]
+    score_rows(rows, tasks, output_dir, exec_python, exec_timeout, workers)
+
+    gained = [t["problem_id"] for t, o in zip(tasks, old_tasks) if t["passed"] and not o["passed"]]
+    lost = [t["problem_id"] for t, o in zip(tasks, old_tasks) if not t["passed"] and o["passed"]]
+    print(f"Rescored: {sum(t['passed'] for t in old_tasks)} -> {sum(t['passed'] for t in tasks)} passed "
+          f"(+{len(gained)} gained {gained}, -{len(lost)} lost {lost})")
+
+    print_scorecard(meta["model_name_or_path"], tasks)
+    save_benchmark_json(
+        model_path=meta["model_name_or_path"], split_range=tuple(meta["split_range"]),
+        max_new_tokens=meta["max_new_tokens"], results=tasks,
+        baseline_path=Path(meta["baseline_compared"]) if meta.get("baseline_compared") else None,
+        exec_env=exec_env,
+        extra_metadata={**{k: meta[k] for k in ("precision", "batch_size", "decoding", "generation_seconds",
+                                               "torch") if k in meta},
+                        "rescored_from": str(json_path), "original_timestamp": meta["timestamp"]},
+    )
     generate_benchmark_report()
 
-    return pass_rate
+
+def eval_latency(
+    model_path: str,
+    start: int = 0,
+    n_problems: int = 50,
+    max_new_tokens: int = 256,
+    load_in_4bit: bool = False,
+    warmup_runs: int = 3,
+):
+    """Latency mode: fixed problem subset, warmup, batch size 1, streamed generation. Records TTFT, decode
+    tok/s and end-to-end latency per problem plus peak VRAM. Does not run any tests."""
+    model, tokenizer, stop_token_ids = load_model(model_path, load_in_4bit)
+    ds = load_dataset("xlangai/DS-1000", split="test")
+    rows = [ds[i] for i in range(start, start + n_problems)]
+
+    def timed_generate(chat_prompt: str, new_tokens: int):
+        inputs = tokenizer([chat_prompt], return_tensors="pt").to("cuda")
+        streamer = TextIteratorStreamer(tokenizer, skip_prompt=True, skip_special_tokens=True)
+        torch.cuda.reset_peak_memory_stats()
+        thread = Thread(target=model.generate, kwargs=dict(
+            **inputs, streamer=streamer, max_new_tokens=new_tokens, do_sample=False,
+            eos_token_id=stop_token_ids))
+        torch.cuda.synchronize()
+        t0 = time.perf_counter()
+        thread.start()
+        ttft, tokens = None, 0
+        for tok in streamer:
+            if ttft is None and tok != "":
+                ttft = time.perf_counter() - t0
+            tokens += 1
+        thread.join()
+        torch.cuda.synchronize()
+        total = time.perf_counter() - t0
+        return int(inputs["input_ids"].shape[-1]), tokens, ttft if ttft is not None else total, total, \
+            torch.cuda.max_memory_allocated() / (1024 ** 2)
+
+    # Warmup on real prompts (kernel selection / allocator / cache warm), results discarded.
+    for row in rows[:warmup_runs]:
+        timed_generate(build_ds1000_prompt(row["prompt"]), min(max_new_tokens, 64))
+
+    results = []
+    for i, row in enumerate(rows):
+        prompt_len, tokens, ttft, total, peak = timed_generate(build_ds1000_prompt(row["prompt"]), max_new_tokens)
+        gen_time = max(total - ttft, 1e-6)
+        tps = (tokens - 1) / gen_time if tokens > 1 else 0.0
+        results.append({
+            "problem_index": i + 1, "dataset_index": start + i,
+            "problem_id": row["metadata"].get("problem_id", start + i), "library": row["metadata"]["library"],
+            "prompt_tokens": prompt_len, "generated_tokens": tokens,
+            "stop_reason": "MAX_TOKENS" if tokens >= max_new_tokens else "EOS_TOKEN",
+            "ttft": round(ttft, 4), "tps": round(tps, 2), "total": round(total, 4),
+            "peak_vram_mb": round(peak, 1),
+        })
+        print(f"[{i + 1}/{len(rows)}] toks {tokens} | TTFT {ttft:.3f}s | {tps:.1f} tok/s | {total:.2f}s")
+
+    save_latency_json(model_path, results, {
+        "precision": _precision(load_in_4bit), "backend": "hf-transformers(unsloth)", "batch_size": 1,
+        "decoding": "greedy", "max_new_tokens": max_new_tokens, "subset": [start, start + n_problems],
+        "warmup_runs": warmup_runs, "torch": torch.__version__,
+    })
+    generate_benchmark_report()
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Evaluate on DS-1000 benchmark harness")
+    parser.add_argument("--mode", choices=["accuracy", "latency"], default="accuracy",
+                        help="accuracy: batched greedy generation + tests (default); "
+                             "latency: batch-size-1 timing on a fixed subset, no tests")
     parser.add_argument("--model", type=str, default="unsloth/Qwen2.5-3B-Instruct", help="Model path or HF name to benchmark")
-    parser.add_argument("--limit", type=int, default=150, help="Number of benchmark examples to evaluate")
+    parser.add_argument("--limit", type=int, default=150, help="Number of benchmark examples to evaluate (accuracy)")
     parser.add_argument("--start", type=int, default=0, help="Starting index in the DS-1000 test split")
     parser.add_argument("--max_new_tokens", type=int, default=256, help="Maximum new tokens to generate")
+    parser.add_argument("--batch_size", type=int, default=8, help="Generation batch size (accuracy mode)")
+    parser.add_argument("--latency_problems", type=int, default=50, help="Size of the fixed latency subset")
     parser.add_argument("--baseline", type=str, default=None, help="Path to baseline benchmark JSON for token comparison")
     parser.add_argument("--load_in_4bit", action="store_true", help="Load model in 4-bit (default: 16-bit, as shipped)")
     parser.add_argument("--exec_python", type=str, default=None,
                         help="Interpreter that executes DS-1000 tests (default: $DS1000_EXEC_PYTHON or ./.venv-exec)")
     parser.add_argument("--exec_timeout", type=int, default=60, help="Per-problem test timeout in seconds")
+    parser.add_argument("--workers", type=int, default=None,
+                        help="Parallel test workers (default: CPU cores - 1; 1 = serial)")
+    parser.add_argument("--rescore", type=str, default=None, metavar="JSON",
+                        help="Re-run the tests on the stored raw outputs of an accuracy result JSON (no model needed)")
     parser.add_argument("--generate_report", action="store_true", help="Only generate BENCHMARK.md from existing JSON files")
     args = parser.parse_args()
 
+    exec_python = Path(args.exec_python) if args.exec_python else None
     if args.generate_report:
         generate_benchmark_report()
+    elif args.rescore:
+        rescore(Path(args.rescore), exec_python=exec_python, exec_timeout=args.exec_timeout, workers=args.workers)
+    elif args.mode == "latency":
+        eval_latency(args.model, start=args.start, n_problems=args.latency_problems,
+                     max_new_tokens=args.max_new_tokens, load_in_4bit=args.load_in_4bit)
     else:
         base_path = Path(args.baseline) if args.baseline else None
         # Auto-detect baseline if comparing a fine-tuned model and no baseline was explicitly passed
@@ -699,12 +899,14 @@ if __name__ == "__main__":
                 base_path = default_base
                 print(f"Auto-detected baseline run: {base_path}")
 
-        benchmark_ds1000(
+        eval_accuracy(
             model_path=args.model,
             split_range=(args.start, args.start + args.limit),
             max_new_tokens=args.max_new_tokens,
             baseline_path=base_path,
             load_in_4bit=args.load_in_4bit,
-            exec_python=Path(args.exec_python) if args.exec_python else None,
+            exec_python=exec_python,
             exec_timeout=args.exec_timeout,
+            batch_size=args.batch_size,
+            workers=args.workers,
         )
