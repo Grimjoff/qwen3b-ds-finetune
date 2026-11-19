@@ -1,0 +1,19 @@
+{
+  "model": "unsloth/Qwen2.5-Coder-3B-Instruct",
+  "tag": "Qwen2.5-Coder-3B-Instruct",
+  "precision": "16bit",
+  "max_new_tokens": 768,
+  "harness_version": "general-2026-11-19",
+  "timestamp": "2026-11-19T01:12:57",
+  "datasets": {
+    "humaneval": {
+      "n": 164,
+      "truncated": 1
+    },
+    "mbpp": {
+      "n": 378,
+      "truncated": 0
+    }
+  },
+  "generation_seconds": 948.1
+}
