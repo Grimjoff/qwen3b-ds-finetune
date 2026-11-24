@@ -1,0 +1,95 @@
+{
+ "non_lora": {
+  "model.embed_tokens.weight": 0.0,
+  "model.norm.weight": 0.0,
+  "model.layers.0.input_layernorm.weight": 0.0,
+  "model.layers.17.post_attention_layernorm.weight": 0.0
+ },
+ "lora": {
+  "model.layers.0.self_attn.q_proj.weight": {
+   "frac_changed": 0.34096479415893555,
+   "rank_1pct": 1361,
+   "rank_full": 2048,
+   "top_r_energy": 0.6543295456511328,
+   "rel_delta": 0.001527942717075348
+  },
+  "model.layers.0.self_attn.v_proj.weight": {
+   "frac_changed": 0.5763683319091797,
+   "rank_1pct": 256,
+   "rank_full": 256,
+   "top_r_energy": 0.8720277033732805,
+   "rel_delta": 0.003911636769771576
+  },
+  "model.layers.0.mlp.down_proj.weight": {
+   "frac_changed": 0.26232144236564636,
+   "rank_1pct": 2047,
+   "rank_full": 2048,
+   "top_r_energy": 0.5312110851629589,
+   "rel_delta": 0.0010810699313879013
+  },
+  "model.layers.0.mlp.gate_proj.weight": {
+   "frac_changed": 0.4383367598056793,
+   "rank_1pct": 1968,
+   "rank_full": 2048,
+   "top_r_energy": 0.7220426649487728,
+   "rel_delta": 0.002235647290945053
+  },
+  "model.layers.17.self_attn.q_proj.weight": {
+   "frac_changed": 0.4681663513183594,
+   "rank_1pct": 1314,
+   "rank_full": 2048,
+   "top_r_energy": 0.7551748295997226,
+   "rel_delta": 0.0022034577559679747
+  },
+  "model.layers.17.self_attn.v_proj.weight": {
+   "frac_changed": 0.5117645263671875,
+   "rank_1pct": 256,
+   "rank_full": 256,
+   "top_r_energy": 0.83653275165756,
+   "rel_delta": 0.003067899262532592
+  },
+  "model.layers.17.mlp.down_proj.weight": {
+   "frac_changed": 0.2951800227165222,
+   "rank_1pct": 1413,
+   "rank_full": 2048,
+   "top_r_energy": 0.6718938109662641,
+   "rel_delta": 0.0014331417623907328
+  },
+  "model.layers.17.mlp.gate_proj.weight": {
+   "frac_changed": 0.44357120990753174,
+   "rank_1pct": 2046,
+   "rank_full": 2048,
+   "top_r_energy": 0.7422492743659604,
+   "rel_delta": 0.0023860048968344927
+  },
+  "model.layers.35.self_attn.q_proj.weight": {
+   "frac_changed": 0.5166802406311035,
+   "rank_1pct": 1179,
+   "rank_full": 2048,
+   "top_r_energy": 0.8175454558196632,
+   "rel_delta": 0.0031478966120630503
+  },
+  "model.layers.35.self_attn.v_proj.weight": {
+   "frac_changed": 0.40767860412597656,
+   "rank_1pct": 256,
+   "rank_full": 256,
+   "top_r_energy": 0.7463952307767455,
+   "rel_delta": 0.0021103639155626297
+  },
+  "model.layers.35.mlp.down_proj.weight": {
+   "frac_changed": 0.31159934401512146,
+   "rank_1pct": 1552,
+   "rank_full": 2048,
+   "top_r_energy": 0.6822127164552657,
+   "rel_delta": 0.001520408084616065
+  },
+  "model.layers.35.mlp.gate_proj.weight": {
+   "frac_changed": 0.5397998690605164,
+   "rank_1pct": 998,
+   "rank_full": 2048,
+   "top_r_energy": 0.8668309617151946,
+   "rel_delta": 0.003800614271312952
+  }
+ },
+ "lm_head_in_merged": false
+}

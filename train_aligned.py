@@ -202,10 +202,14 @@ def main():
     gc.collect()
     torch.cuda.empty_cache()
 
-    print(f"Cleaning up adapter directory: {adapter_path}...")
-    shutil.rmtree(adapter_path, ignore_errors=True)
+    # P2.1: keep the adapter (the artifact worth publishing); adapters/ is gitignored.
+    keep_path = Path("adapters") / Path(args.output_model).name
+    keep_path.parent.mkdir(parents=True, exist_ok=True)
+    shutil.rmtree(keep_path, ignore_errors=True)
+    shutil.move(str(adapter_path), str(keep_path))
+    print(f"Adapter kept at {keep_path}")
 
-    print(f"Done! Finalized model saved to {args.output_model} (no adapter or checkpoint dirs retained).")
+    print(f"Done! Finalized model saved to {args.output_model} (adapter kept under adapters/).")
 
 if __name__ == "__main__":
     main()
