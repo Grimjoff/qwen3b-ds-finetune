@@ -16,6 +16,7 @@ from pathlib import Path
 
 import yaml
 
+from modelquant.provenance import git_commit, lib_versions
 from modelquant.train_config import load_config, run_paths
 from modelquant.train_data import build_texts, build_val_texts
 
@@ -35,25 +36,12 @@ def parse_overrides(pairs: list[str]) -> dict:
     return out
 
 
-def git_commit() -> str:
-    try:
-        sha = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
-        dirty = subprocess.run(["git", "status", "--porcelain"], capture_output=True, text=True).stdout.strip()
-        return sha + ("+dirty" if dirty else "")
-    except Exception:
-        return "unknown"
-
-
 def write_run_record(cfg: dict, counts: dict, run_dir: Path, n_val: int = 0) -> None:
     run_dir.mkdir(parents=True, exist_ok=True)
     (run_dir / "config.yaml").write_text(yaml.safe_dump(cfg, sort_keys=False), encoding="utf-8")
     meta = {"git_commit": git_commit(), "data_counts": counts, "total_rows": sum(v for k, v in counts.items() if not k.startswith("_")),
             "validation_rows": n_val}
-    try:
-        import importlib.metadata as md
-        meta["versions"] = {p: md.version(p) for p in ("torch", "transformers", "trl", "peft", "unsloth", "datasets")}
-    except Exception:
-        pass
+    meta["versions"] = lib_versions()
     (run_dir / "meta.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
 
 

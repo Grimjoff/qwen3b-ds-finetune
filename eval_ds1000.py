@@ -16,6 +16,7 @@ import torch
 from datasets import load_dataset
 from transformers import TextIteratorStreamer
 
+from modelquant.provenance import provenance
 from modelquant.retrieval import MAX_CHARS as RETRIEVAL_MAX_CHARS, ShotRetriever
 from modelquant.ds1000_common import build_ds1000_prompt, extract_solution, fit_solution_to_context, select_shots
 from modelquant.splits import SPLIT_PATH, VAL_PATH, fold_indices, load_validation, other_fold
@@ -352,6 +353,7 @@ def save_benchmark_json(
             "baseline_compared": str(baseline_path) if baseline_path else None,
             "exec_env": exec_env,
             "harness_version": HARNESS_VERSION,
+            "provenance": provenance(),
             **(extra_metadata or {}),
         },
         "summary": {

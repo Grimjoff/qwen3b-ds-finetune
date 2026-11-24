@@ -27,6 +27,7 @@ models/                weights, gitignored (current models, legacy/, checkpoints
 ```
 
 ## Environments
-- `.venv`: training + generation (Unsloth, torch).
+- `.venv`: training + generation (Unsloth, torch). `py -3.11 -m venv .venv` and
+  `.venv\Scripts\python -m pip install -r requirements-train.txt` (full freeze in `requirements-train.lock.txt`).
 - `.venv-exec`: DS-1000 test execution, pinned to the official library versions
   (`py -3.10 -m venv .venv-exec` and `.venv-exec\Scripts\python -m pip install -r requirements-exec.txt`).

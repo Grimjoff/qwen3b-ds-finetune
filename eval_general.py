@@ -30,6 +30,8 @@ import sys
 import time
 from pathlib import Path
 
+from modelquant.provenance import provenance
+
 OUT_ROOT = Path("eval_results/general")
 DATASETS = {"humaneval": "HumanEval", "mbpp": "MBPP"}
 INSTRUCTION = "Please provide a self-contained Python script that solves the following problem in a markdown code block:"
@@ -86,7 +88,8 @@ def generate(args) -> Path:
 
     meta = {"model": args.model, "tag": out_dir.name, "precision": "4bit" if args.load_in_4bit else "16bit",
             "max_new_tokens": args.max_new_tokens, "harness_version": HARNESS_VERSION,
-            "timestamp": datetime.now().isoformat(timespec="seconds"), "datasets": {}}
+            "timestamp": datetime.now().isoformat(timespec="seconds"), "datasets": {},
+            "provenance": provenance()}
     t_start = time.time()
     for name in args.datasets:
         problems = load_problems(name)

@@ -1,0 +1,35 @@
+# Training + generation environment (.venv), Windows, Python 3.11, CUDA 12.4, RTX 3070.
+# Versions are what the recorded runs used (pip freeze of .venv on 2026-11-24, direct dependencies only).
+# Setup (PowerShell, from the repo root):
+#   py -3.11 -m venv .venv
+#   .venv\Scripts\python -m pip install -r requirements-train.txt
+# DS-1000 test execution uses a separate env: requirements-exec.txt.
+# Known: Unsloth warns about torchao 0.18.0 vs torch 2.6.0. Not fixed yet (needs a GPU session to verify);
+# see TASKS.md P3.2.
+--extra-index-url https://download.pytorch.org/whl/cu124
+torch==2.6.0+cu124
+torchvision==0.21.0+cu124
+torchaudio==2.6.0+cu124
+triton-windows==3.2.0.post18
+xformers==0.0.29.post2
+torchao==0.18.0
+transformers==5.17.0
+trl==1.15.0
+peft==0.21.2
+accelerate==1.15.0
+bitsandbytes==0.50.2
+datasets==4.8.5
+huggingface_hub==1.33.0
+safetensors==0.8.0
+sentencepiece==0.2.3
+unsloth_zoo==2026.11.4
+unsloth @ git+https://github.com/unslothai/unsloth.git@480fd261e2fcc130d096a4bce0bac88f256d6c37
+numpy==2.4.6
+pandas==3.1.1
+scipy==1.17.1
+tqdm==4.70.1
+PyYAML==6.0.3
+# HumanEval+/MBPP+ sanitizing (scoring itself needs Linux)
+evalplus==0.3.1
+# tests
+pytest==9.2.0
