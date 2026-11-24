@@ -7,7 +7,7 @@ from pathlib import Path
 sys.modules.setdefault("unsloth", types.ModuleType("unsloth"))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from ds1000_common import extract_solution, fit_solution_to_context as fit  # noqa: E402
+from modelquant.ds1000_common import extract_solution, fit_solution_to_context as fit  # noqa: E402
 
 
 def run(solution, context):

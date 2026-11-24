@@ -38,6 +38,6 @@ def test_parse_exception_type_message_with_colon():
 
 
 def test_common_imports_without_gpu_libs():
-    code = "import sys; sys.modules['torch'] = None; sys.modules['unsloth'] = None; import ds1000_common"
+    code = "import sys; sys.modules['torch'] = None; sys.modules['unsloth'] = None; import modelquant.ds1000_common"
     res = subprocess.run([sys.executable, "-c", code], cwd=REPO, capture_output=True, text=True)
     assert res.returncode == 0, res.stderr

@@ -6,7 +6,7 @@ from transformers import TextIteratorStreamer
 
 def main():
     parser = argparse.ArgumentParser(description="Run inference and measure TTFT/TPS")
-    parser.add_argument("--model", type=str, default="./Instruct_Aligned", help="Model path or identifier")
+    parser.add_argument("--model", type=str, default="./models/Instruct_Aligned", help="Model path or identifier")
     parser.add_argument("--prompt", type=str, default="Write a python function to calculate the Fibonacci sequence.", help="User prompt to send to the model")
     parser.add_argument("--max_new_tokens", type=int, default=512, help="Maximum new tokens to generate")
     parser.add_argument("--temperature", type=float, default=0.3, help="Sampling temperature")

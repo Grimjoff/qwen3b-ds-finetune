@@ -8,7 +8,7 @@ Every correct reference must pass; any failure is a harness bug (or a broken pro
   python scripts/check_references.py --ids 15 739 772
   python scripts/check_references.py --libs Scipy Sklearn
 
-Writes reference_check.json (repo root) (full runs only, see --out), which the BENCHMARK.md
+Writes eval_results/reference_check.json (full runs only, see --out), which the BENCHMARK.md
 report picks up. Exit code 1 if the pass rate is below --min_rate (default 99%).
 """
 import argparse
@@ -28,7 +28,7 @@ if not hasattr(_stub, "FastLanguageModel"):
     _stub.FastLanguageModel = object
 
 import eval_ds1000 as E  # noqa: E402
-from ds1000_common import extract_solution, fit_solution_to_context  # noqa: E402
+from modelquant.ds1000_common import extract_solution, fit_solution_to_context  # noqa: E402
 
 
 def check_many(ds, indices, exec_python: Path, save_dir: Path, workers: int | None = None,
@@ -71,7 +71,7 @@ def main():
     ap.add_argument("--exec_python", default=None)
     ap.add_argument("--exec_timeout", type=int, default=60)
     ap.add_argument("--min_rate", type=float, default=99.0, help="required pass rate in percent (exit 1 below)")
-    ap.add_argument("--out", default=str(ROOT / "reference_check.json"),
+    ap.add_argument("--out", default=str(ROOT / "eval_results" / "reference_check.json"),
                     help="JSON summary path; only written for runs over the whole dataset (empty string disables)")
     ap.add_argument("--save_dir", default=None, help="keep the generated test scripts here (default: temp dir)")
     args = ap.parse_args()

@@ -11,8 +11,8 @@ from pathlib import Path
 from datasets import Dataset, load_dataset, load_from_disk
 from trl import SFTTrainer
 from transformers import TrainingArguments
-from ds1000_common import build_ds1000_example
-from splits import SPLIT_PATH, fold_indices, other_fold
+from modelquant.ds1000_common import build_ds1000_example
+from modelquant.splits import SPLIT_PATH, fold_indices, other_fold
 
 def clean_code_solution(text: str) -> str:
     """Cleans markdown fences, stray backticks, <code> tags, and conversational prose."""
@@ -108,7 +108,7 @@ def main():
     parser = argparse.ArgumentParser(description="QLoRA fine-tuning and 16-bit merge for aligned code model")
     parser.add_argument("--model", type=str, default="unsloth/Qwen2.5-3B-Instruct", help="Base model to fine-tune")
     parser.add_argument("--dataset_path", type=str, default="./processed_ml_dataset", help="Path to processed Arrow dataset")
-    parser.add_argument("--output_model", type=str, default="./Instruct_Aligned", help="Path for finalized 16-bit merged model")
+    parser.add_argument("--output_model", type=str, default="./models/Instruct_Aligned", help="Path for finalized 16-bit merged model")
     parser.add_argument("--max_seq_length", type=int, default=2048, help="Maximum sequence length")
     parser.add_argument("--epochs", type=int, default=2, help="Number of training epochs")
     parser.add_argument("--lr", type=float, default=1e-4, help="Learning rate")

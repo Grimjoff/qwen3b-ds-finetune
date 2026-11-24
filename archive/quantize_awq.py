@@ -2,8 +2,8 @@ import argparse
 
 def main():
     parser = argparse.ArgumentParser(description="AWQ Context-Aware Calibration and Quantization")
-    parser.add_argument("--model", type=str, default="./Instruct_Aligned", help="Path to 16-bit merged model")
-    parser.add_argument("--output_dir", type=str, default="./qwen-3b-custom-AWQ", help="Path to save AWQ quantized model")
+    parser.add_argument("--model", type=str, default="./models/Instruct_Aligned", help="Path to 16-bit merged model")
+    parser.add_argument("--output_dir", type=str, default="./models/qwen-3b-custom-AWQ", help="Path to save AWQ quantized model")
     parser.add_argument("--dataset_path", type=str, default="./processed_ml_dataset", help="Dataset path for calibration")
     parser.add_argument("--calib_samples", type=int, default=128, help="Number of calibration samples")
     args = parser.parse_args()

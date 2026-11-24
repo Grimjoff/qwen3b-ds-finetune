@@ -1,7 +1,7 @@
 import pytest
 
-from ds1000_common import SYSTEM_PROMPT, build_ds1000_example, build_ds1000_prompt, select_shots
-from splits import fold_indices, family_key
+from modelquant.ds1000_common import SYSTEM_PROMPT, build_ds1000_example, build_ds1000_prompt, select_shots
+from modelquant.splits import fold_indices, family_key
 
 ROW = {"prompt": "Problem text.\nA:\n<code>\nimport pandas as pd\nresult = ... # put solution in this variable\nBEGIN SOLUTION\n<code>\n",
        "reference_code": "result = 1\n", "metadata": {"library": "Pandas", "perturbation_origin_id": 1}}

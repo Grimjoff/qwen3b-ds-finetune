@@ -4,7 +4,7 @@ from collections import Counter
 
 import pytest
 
-from splits import FOLDS, SPLIT_PATH, build_assignment, check_no_leakage, family_key, fold_indices
+from modelquant.splits import FOLDS, SPLIT_PATH, build_assignment, check_no_leakage, family_key, fold_indices
 
 datasets = pytest.importorskip("datasets")
 
