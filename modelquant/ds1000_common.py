@@ -166,6 +166,13 @@ def build_ds1000_prompt(raw_prompt: str, shots: list | None = None) -> str:
     return text + f"<|im_start|>user\n{_user_turn(raw_prompt)}<|im_end|>\n<|im_start|>assistant\n"
 
 
+def build_chat_prompt(user_text: str, system: str = SYSTEM_PROMPT) -> str:
+    """Generic ChatML prompt up to the assistant turn (same system prompt as training), for free-form
+    questions in `inference.py`. DS-1000 problems should go through `build_ds1000_prompt` instead."""
+    return (f"<|im_start|>system\n{system}<|im_end|>\n"
+            f"<|im_start|>user\n{user_text}<|im_end|>\n<|im_start|>assistant\n")
+
+
 def build_ds1000_example(row, target_style: str = "raw") -> str:
     """Full training text: prompt + indentation-correct solution body (`target_style`: see `reference_body`)."""
     return f"{build_ds1000_prompt(row['prompt'])}{reference_body(row, target_style)}<|im_end|>"

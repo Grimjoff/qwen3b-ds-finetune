@@ -4,23 +4,43 @@ import time
 from threading import Thread
 from transformers import TextIteratorStreamer
 
+from modelquant.ds1000_common import build_chat_prompt, build_ds1000_prompt
+
+
+def build_prompt(user_text: str, ds1000: bool) -> str:
+    """Same system prompt / chat format as training and eval (see modelquant/ds1000_common.py)."""
+    return build_ds1000_prompt(user_text) if ds1000 else build_chat_prompt(user_text)
+
+
+def build_generation_kwargs(max_new_tokens: int, do_sample: bool, temperature: float) -> dict:
+    """Greedy by default (matches eval). Temperature is only passed when sampling, otherwise
+    transformers silently ignores it."""
+    kwargs = dict(max_new_tokens=max_new_tokens, use_cache=True, do_sample=do_sample)
+    if do_sample:
+        kwargs["temperature"] = temperature
+    return kwargs
+
+
 def main():
     parser = argparse.ArgumentParser(description="Run inference and measure TTFT/TPS")
     parser.add_argument("--model", type=str, default="./models/Instruct_Aligned", help="Model path or identifier")
     parser.add_argument("--prompt", type=str, default="Write a python function to calculate the Fibonacci sequence.", help="User prompt to send to the model")
+    parser.add_argument("--ds1000", action="store_true", help="Treat --prompt as a raw DS-1000 prompt and format it exactly like eval_ds1000.py")
     parser.add_argument("--max_new_tokens", type=int, default=512, help="Maximum new tokens to generate")
-    parser.add_argument("--temperature", type=float, default=0.3, help="Sampling temperature")
+    parser.add_argument("--do_sample", action="store_true", help="Sample instead of greedy decoding (eval is greedy)")
+    parser.add_argument("--temperature", type=float, default=0.3, help="Sampling temperature (only with --do_sample)")
+    parser.add_argument("--load_in_4bit", action="store_true", help="Load 4-bit (default is 16-bit, like eval)")
     args = parser.parse_args()
 
-    print(f"Loading model: {args.model}...")
+    print(f"Loading model: {args.model} ({'4-bit' if args.load_in_4bit else '16-bit'})...")
     model, tokenizer = FastLanguageModel.from_pretrained(
         model_name=args.model,
-        max_seq_length=2048,
-        load_in_4bit=True,
+        max_seq_length=4096,
+        load_in_4bit=args.load_in_4bit,
     )
     FastLanguageModel.for_inference(model)
 
-    formatted_prompt = f"<|im_start|>user\n{args.prompt}<|im_end|>\n<|im_start|>assistant\n"
+    formatted_prompt = build_prompt(args.prompt, args.ds1000)
     inputs = tokenizer([formatted_prompt], return_tensors="pt").to("cuda")
 
     streamer = TextIteratorStreamer(tokenizer, skip_prompt=True, skip_special_tokens=True)
@@ -28,9 +48,7 @@ def main():
     generation_kwargs = dict(
         **inputs,
         streamer=streamer,
-        max_new_tokens=args.max_new_tokens,
-        use_cache=True,
-        temperature=args.temperature,
+        **build_generation_kwargs(args.max_new_tokens, args.do_sample, args.temperature),
     )
 
     thread = Thread(target=model.generate, kwargs=generation_kwargs)
