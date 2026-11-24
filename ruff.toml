@@ -1,0 +1,6 @@
+# Conservative lint: only errors that indicate real bugs (syntax errors, undefined names, invalid
+# comparisons). Style rules are deliberately off; widen later (TASKS.md P3.3).
+extend-exclude = ["archive", "models", "adapters", "eval_outputs", "processed_ml_dataset", "runs", "unsloth_compiled_cache"]
+
+[lint]
+select = ["E9", "F63", "F7", "F82"]

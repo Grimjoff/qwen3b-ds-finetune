@@ -1,0 +1,28 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      # CPU-only: no GPU, no model weights, no unsloth (tests stub it). torch/transformers are imported at
+      # module level by eval_ds1000.py, so the CPU wheels are installed. Tests needing the .venv-exec
+      # interpreter (reference harness) skip themselves.
+      - name: Install test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu torch
+          python -m pip install pytest ruff numpy pyyaml datasets transformers
+      - name: Lint (ruff)
+        run: ruff check .
+      - name: Tests
+        run: python -m pytest -q -rs
