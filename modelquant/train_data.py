@@ -79,6 +79,14 @@ def build_texts(data_cfg: dict, seed: int) -> tuple[list[str], dict[str, int]]:
     if any(s.startswith("generic") for s in sources):
         from datasets import load_from_disk
         generic_rows = [r["text"] for r in load_from_disk(data_cfg.get("dataset_path", "./processed_ml_dataset"))]
+    if generic_rows is not None and data_cfg.get("decontaminate", True):
+        # P1.7: drop generic rows that overlap the evaluation fold (the fold we do not train on).
+        from modelquant.contamination import contaminated_rows
+        from modelquant.splits import other_fold
+        bad = set(contaminated_rows(generic_rows, other_fold(data_cfg.get("fold", "A"))))
+        generic_rows = [t for k, t in enumerate(generic_rows) if k not in bad]
+        counts["generic_dropped_contaminated"] = len(bad)
+    dropped = counts.pop("generic_dropped_contaminated", None)
     for src in sources:
         if src == "ds1000":
             from datasets import load_dataset
@@ -93,6 +101,8 @@ def build_texts(data_cfg: dict, seed: int) -> tuple[list[str], dict[str, int]]:
             part = list(generic_rows)
         counts[src] = len(part)
         texts += part
+    if dropped is not None:
+        counts["_dropped_contaminated"] = dropped   # metadata, not a source: excluded from row totals by callers
     random.Random(seed).shuffle(texts)
     return texts, counts
 

@@ -19,6 +19,7 @@ DEFAULTS = {
         "dataset_path": "./processed_ml_dataset",
         "generic_system_prompt": "legacy",
         "target_style": "raw",             # P2.7: raw | inline (DS-1000 `def g` wrapper unwrapped)
+        "decontaminate": True,             # P1.7: drop generic rows overlapping the eval fold (13-gram / long-line)
         "validation": False,               # P2.8: hold out the frozen validation subset of fold A (needs fold A)
     },
     "lora": {"r": 16, "alpha": 16, "dropout": 0.0,

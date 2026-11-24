@@ -47,7 +47,7 @@ def git_commit() -> str:
 def write_run_record(cfg: dict, counts: dict, run_dir: Path, n_val: int = 0) -> None:
     run_dir.mkdir(parents=True, exist_ok=True)
     (run_dir / "config.yaml").write_text(yaml.safe_dump(cfg, sort_keys=False), encoding="utf-8")
-    meta = {"git_commit": git_commit(), "data_counts": counts, "total_rows": sum(counts.values()),
+    meta = {"git_commit": git_commit(), "data_counts": counts, "total_rows": sum(v for k, v in counts.items() if not k.startswith("_")),
             "validation_rows": n_val}
     try:
         import importlib.metadata as md
