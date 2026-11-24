@@ -85,7 +85,7 @@ def build_texts(data_cfg: dict, seed: int) -> tuple[list[str], dict[str, int]]:
             from modelquant.ds1000_common import build_ds1000_example
             from modelquant.splits import fold_indices
             ds = load_dataset("xlangai/DS-1000", split="test").select(fold_indices(data_cfg.get("fold", "A")))
-            part = [build_ds1000_example(r) for r in ds]
+            part = [build_ds1000_example(r, data_cfg.get("target_style", "raw")) for r in ds]
         elif src == "generic_curated":
             part = curate_generic_texts(generic_rows, data_cfg.get("generic_system_prompt", "legacy"))
         else:

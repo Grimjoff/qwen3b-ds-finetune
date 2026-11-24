@@ -1,3 +1,4 @@
+import ast
 import re
 import textwrap
 SYSTEM_PROMPT = (
@@ -32,10 +33,122 @@ def _user_turn(raw_prompt: str) -> str:
     return f"{problem}\n\nCode context:\n```python\n{context}\n```"
 
 
-def reference_body(row) -> str:
-    """Reference solution of a DS-1000 row, indented to fit its BEGIN SOLUTION slot."""
+TARGET_STYLES = ("raw", "inline")
+_MARKER_RE = re.compile(r"^[ \t]*#+[ \t]*(BEGIN|END)[ \t]+SOLUTION[ \t]*$", re.I)
+_SCAFFOLD_RE = re.compile(r"^[ \t]*#[ \t]*(def solve\b|return\b|[\w, ]+=[ \t]*solve\()")
+_MUTATING_METHODS = {"append", "extend", "update", "pop", "remove", "insert", "sort", "clear", "setdefault",
+                     "add", "discard", "fill", "resize", "put", "sort_values", "drop", "fillna", "replace"}
+
+
+def strip_solution_markers(code: str) -> str:
+    """Remove `### BEGIN SOLUTION` / `### END SOLUTION` lines (they leak into some training targets)."""
+    return "\n".join(l for l in code.split("\n") if not _MARKER_RE.match(l))
+
+
+def _root_name(node):
+    while isinstance(node, (ast.Attribute, ast.Subscript, ast.Call)):
+        node = node.func if isinstance(node, ast.Call) else node.value
+    return node.id if isinstance(node, ast.Name) else None
+
+
+def _mutates(body: list, param: str) -> bool:
+    """Conservative: does `body` possibly mutate the object bound to `param` in place?"""
+    for stmt in body:
+        for n in ast.walk(stmt):
+            targets = n.targets if isinstance(n, ast.Assign) else [n.target] if isinstance(n, ast.AugAssign) else []
+            if any(isinstance(t, (ast.Subscript, ast.Attribute)) and _root_name(t) == param for t in targets):
+                return True
+            if isinstance(n, ast.AugAssign) and isinstance(n.target, ast.Name) and n.target.id == param:
+                return True
+            if isinstance(n, ast.Call):
+                if any(k.arg == "inplace" for k in n.keywords):
+                    return True
+                if (isinstance(n.func, ast.Attribute) and n.func.attr in _MUTATING_METHODS
+                        and _root_name(n.func.value) == param):
+                    return True
+    return False
+
+
+def _inline_wrapper(code: str) -> str | None:
+    """Inline `def g(a, b): ...; return X` + `result = g(a.copy(), b)`. None if the shape does not match."""
+    try:
+        tree = ast.parse(code)
+    except SyntaxError:
+        return None
+    funcs = [i for i, n in enumerate(tree.body) if isinstance(n, ast.FunctionDef)]
+    if len(funcs) != 1 or funcs[0] + 1 >= len(tree.body):
+        return None
+    fi = funcs[0]
+    fn, call = tree.body[fi], tree.body[fi + 1]
+    a = fn.args
+    if (fn.decorator_list or a.vararg or a.kwarg or a.kwonlyargs or a.defaults or a.posonlyargs
+            or not isinstance(call, ast.Assign) or len(call.targets) != 1
+            or not isinstance(call.targets[0], ast.Name) or not isinstance(call.value, ast.Call)
+            or not isinstance(call.value.func, ast.Name) or call.value.func.id != fn.name or call.value.keywords):
+        return None
+    params = [x.arg for x in a.args]
+    if len(call.value.args) != len(params):
+        return None
+    copied = []
+    for p, arg in zip(params, call.value.args):
+        if isinstance(arg, ast.Name) and arg.id == p:
+            continue
+        if (isinstance(arg, ast.Call) and not arg.args and not arg.keywords and isinstance(arg.func, ast.Attribute)
+                and arg.func.attr in ("copy", "__copy__") and isinstance(arg.func.value, ast.Name) and arg.func.value.id == p):
+            copied.append(p)
+            continue
+        return None
+    ret = fn.body[-1]
+    if not isinstance(ret, ast.Return) or ret.value is None or sum(isinstance(n, ast.Return) for n in ast.walk(fn)) != 1:
+        return None
+    if any(isinstance(n, (ast.Yield, ast.YieldFrom, ast.Global, ast.Nonlocal, ast.Await))
+           or (isinstance(n, ast.Name) and n.id == fn.name) for n in ast.walk(fn)):
+        return None
+    if any(isinstance(n, ast.Name) and n.id == fn.name for stmt in tree.body[fi + 2:] for n in ast.walk(stmt)):
+        return None
+    lines = code.split("\n")
+    block = textwrap.dedent("\n".join(lines[fn.body[0].lineno - 1: ret.end_lineno])).split("\n")
+    k = ret.lineno - fn.body[0].lineno
+    block[k] = re.sub(r"^(\s*)return\b\s*", rf"\1{call.targets[0].id} = ", block[k], count=1)
+    pre_copy = [f"{p} = {p}.copy()" for p in copied if _mutates(fn.body, p)]
+    head = lines[: fn.lineno - 1]
+    tail = lines[call.end_lineno:]
+    out = "\n".join(head + pre_copy + block + tail).strip("\n")
+    try:
+        ast.parse(out)
+    except SyntaxError:
+        return None
+    return out
+
+
+def normalize_reference(code: str) -> str | None:
+    """Target style `inline` (P2.7): strip BEGIN/END SOLUTION markers and inline the DS-1000 annotator wrapper
+    (`def g(df): ... return X` + `result = g(df.copy())`) into plain statements (`result = X`).
+
+    Returns the normalized code (== marker-stripped input when there is no `def`), or None when a `def` is
+    present but not of the simple inlinable shape (the caller then keeps the raw reference). Idempotent.
+    """
+    code = textwrap.dedent(code).strip("\n")
+    if any(_MARKER_RE.match(l) for l in code.split("\n")):  # `solve` scaffolding: drop commented-out stubs
+        code = "\n".join(l for l in code.split("\n") if not _SCAFFOLD_RE.match(l))
+    code = strip_solution_markers(textwrap.dedent(code)).strip("\n")
+    if not re.search(r"^def\s", code, re.M):
+        return code
+    return _inline_wrapper(code)
+
+
+def reference_body(row, style: str = "raw") -> str:
+    """Reference solution of a DS-1000 row, indented to fit its BEGIN SOLUTION slot.
+
+    `style="raw"` (default) is the annotator's code unchanged; `"inline"` applies `normalize_reference`
+    (falls back to raw when the wrapper shape is not inlinable). Few-shot prompts keep the default.
+    """
+    if style not in TARGET_STYLES:
+        raise ValueError(f"target style must be one of {TARGET_STYLES}, got {style!r}")
     _, context = split_ds1000_prompt(row["prompt"])
     body = textwrap.dedent(row["reference_code"]).strip("\n")
+    if style == "inline":
+        body = normalize_reference(body) or body
     return textwrap.indent(body, solution_indent(context))
 
 
@@ -53,9 +166,9 @@ def build_ds1000_prompt(raw_prompt: str, shots: list | None = None) -> str:
     return text + f"<|im_start|>user\n{_user_turn(raw_prompt)}<|im_end|>\n<|im_start|>assistant\n"
 
 
-def build_ds1000_example(row) -> str:
-    """Full training text: prompt + indentation-correct solution body."""
-    return f"{build_ds1000_prompt(row['prompt'])}{reference_body(row)}<|im_end|>"
+def build_ds1000_example(row, target_style: str = "raw") -> str:
+    """Full training text: prompt + indentation-correct solution body (`target_style`: see `reference_body`)."""
+    return f"{build_ds1000_prompt(row['prompt'])}{reference_body(row, target_style)}<|im_end|>"
 
 
 def select_shots(rows: list, k: int = 3, seed: int = 0, max_chars: int = 1000) -> list[int]:

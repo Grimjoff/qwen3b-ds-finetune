@@ -28,17 +28,26 @@ if not hasattr(_stub, "FastLanguageModel"):
     _stub.FastLanguageModel = object
 
 import eval_ds1000 as E  # noqa: E402
-from modelquant.ds1000_common import extract_solution, fit_solution_to_context  # noqa: E402
+from modelquant.ds1000_common import extract_solution, fit_solution_to_context, normalize_reference  # noqa: E402
+import textwrap  # noqa: E402
+
+
+def normalized_reference(code: str) -> tuple[str, bool]:
+    """(`inline`-style reference, converted?). Falls back to the raw reference when not inlinable."""
+    norm = normalize_reference(code)
+    raw = textwrap.dedent(code).strip("\n")
+    return (raw, False) if norm is None else (norm, norm != raw)
 
 
 def check_many(ds, indices, exec_python: Path, save_dir: Path, workers: int | None = None,
-               timeout: int = 60) -> list[dict]:
+               timeout: int = 60, normalized: bool = False) -> list[dict]:
     """Run the references through the same path as model outputs, in parallel (`E.run_tests_parallel`)."""
     jobs = []
     for i in indices:
         row = ds[i]
         lib = row["metadata"]["library"]
-        solution = fit_solution_to_context(extract_solution(row["reference_code"]), row["code_context"])
+        ref = normalized_reference(row["reference_code"])[0] if normalized else row["reference_code"]
+        solution = fit_solution_to_context(extract_solution(ref), row["code_context"])
         jobs.append(dict(
             prompt_text=row["prompt"], code_context=row["code_context"], solution=solution, raw_output="",
             save_dir=save_dir, file_prefix=f"{i:04d}_{lib}_p{row['metadata']['problem_id']}",
@@ -68,10 +77,13 @@ def main():
     ap.add_argument("--ids", type=int, nargs="+", help="explicit dataset indices (overrides --start/--end)")
     ap.add_argument("--libs", nargs="+", help="only these libraries (e.g. Pandas Scipy)")
     ap.add_argument("--workers", type=int, default=None, help="parallel test workers (default: CPU cores - 1; 1 = serial)")
+    ap.add_argument("--normalized", action="store_true",
+                    help="check the P2.7 `inline`-style references (normalize_reference) instead of the raw ones; "
+                         "prints converted / kept-raw counts per library, default --out becomes reference_check_normalized.json")
     ap.add_argument("--exec_python", default=None)
     ap.add_argument("--exec_timeout", type=int, default=60)
     ap.add_argument("--min_rate", type=float, default=99.0, help="required pass rate in percent (exit 1 below)")
-    ap.add_argument("--out", default=str(ROOT / "eval_results" / "reference_check.json"),
+    ap.add_argument("--out", default=None,
                     help="JSON summary path; only written for runs over the whole dataset (empty string disables)")
     ap.add_argument("--save_dir", default=None, help="keep the generated test scripts here (default: temp dir)")
     args = ap.parse_args()
@@ -88,8 +100,22 @@ def main():
 
     save_dir = Path(args.save_dir) if args.save_dir else Path(tempfile.mkdtemp(prefix="refcheck_"))
     print(f"Checking {len(indices)} references with {exec_env['executable']} (Python {exec_env['python']}), {args.workers or E.default_workers()} workers ...")
-    results = check_many(ds, indices, exec_python, save_dir, args.workers, args.exec_timeout)
+    results = check_many(ds, indices, exec_python, save_dir, args.workers, args.exec_timeout, args.normalized)
     summ = summarize(results)
+    if args.out is None:
+        args.out = str(ROOT / "eval_results" / ("reference_check_normalized.json" if args.normalized else "reference_check.json"))
+    norm_stats = None
+    if args.normalized:
+        norm_stats = {}
+        for i in indices:
+            d = norm_stats.setdefault(ds[i]["metadata"]["library"], {"converted": 0, "kept_raw_wrapper": 0, "unchanged": 0})
+            ref, conv = normalized_reference(ds[i]["reference_code"])
+            has_wrapper = "def g(" in ds[i]["reference_code"]
+            d["converted" if conv else "kept_raw_wrapper" if has_wrapper else "unchanged"] += 1
+        print("\nNormalization (converted / kept raw although a def g wrapper is present / unchanged):")
+        for lib, d in sorted(norm_stats.items()):
+            print(f"  {lib:<12} {d['converted']:>4} {d['kept_raw_wrapper']:>4} {d['unchanged']:>4}")
+        summ["normalization"] = norm_stats
 
     print(f"\n{'Library':<12} {'Passed':>10}")
     for lib, d in summ["per_library"].items():
@@ -103,7 +129,7 @@ def main():
 
     if args.out and full_run:
         payload = {"date": datetime.now().strftime("%Y-%m-%d"), "rate_pct": round(rate, 2),
-                   "exec_env": exec_env, **summ}
+                   "exec_env": exec_env, "normalized": args.normalized, **summ}
         Path(args.out).write_text(json.dumps(payload, indent=2), encoding="utf-8")
         print(f"Wrote {args.out}")
     sys.exit(0 if rate >= args.min_rate else 1)

@@ -5,6 +5,7 @@ from pathlib import Path
 
 import yaml
 
+from modelquant.ds1000_common import TARGET_STYLES
 from modelquant.train_data import GENERIC_SYSTEM_VARIANTS, SOURCES
 
 DEFAULTS = {
@@ -17,6 +18,7 @@ DEFAULTS = {
         "fold": "A",
         "dataset_path": "./processed_ml_dataset",
         "generic_system_prompt": "legacy",
+        "target_style": "raw",             # P2.7: raw | inline (DS-1000 `def g` wrapper unwrapped)
     },
     "lora": {"r": 16, "alpha": 16, "dropout": 0.0,
              "target_modules": ["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj"]},
@@ -50,6 +52,8 @@ def validate(cfg: dict) -> dict:
         raise ValueError("data.fold must be A or B")
     if d["generic_system_prompt"] not in GENERIC_SYSTEM_VARIANTS:
         raise ValueError(f"data.generic_system_prompt must be one of {GENERIC_SYSTEM_VARIANTS}")
+    if d["target_style"] not in TARGET_STYLES:
+        raise ValueError(f"data.target_style must be one of {TARGET_STYLES}")
     if not cfg["train"]["response_only"]:
         raise ValueError("train.response_only=false is not supported: P2.2 always trains on responses only")
     return cfg
