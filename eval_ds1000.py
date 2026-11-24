@@ -16,6 +16,7 @@ import torch
 from datasets import load_dataset
 from transformers import TextIteratorStreamer
 
+from modelquant.retrieval import MAX_CHARS as RETRIEVAL_MAX_CHARS, ShotRetriever
 from modelquant.ds1000_common import build_ds1000_prompt, extract_solution, fit_solution_to_context, select_shots
 from modelquant.splits import SPLIT_PATH, VAL_PATH, fold_indices, load_validation, other_fold
 from modelquant.stats import compare_runs, describe_protocol, protocol_key, wilson_ci
@@ -799,6 +800,7 @@ def eval_accuracy(
     shots: int = 0,
     model_tag: str | None = None,
     subset: str | None = None,
+    retrieve: str | None = None,
 ):
     """Accuracy mode: batched greedy generation, then parallel tests. Stores raw outputs.
 
@@ -806,7 +808,9 @@ def eval_accuracy(
     `eval_results/val/` (never the leaderboard), with split fold `A-val`, so they can't be mixed with fold-B runs.
 
     `shots` > 0: few-shot prompting with that many examples from the train fold (the other fold)."""
-    model_tag = model_tag or (Path(model_path).name + (f"-{shots}shot" if shots else ""))
+    assert retrieve in (None, "bm25"), f"unknown retriever {retrieve!r}"
+    assert not retrieve or shots, "--retrieve needs --shots K"
+    model_tag = model_tag or (Path(model_path).name + (f"-{shots}shot" if shots else "") + ("-bm25" if retrieve else ""))
     # Validate the execution env *before* loading the model: a broken env must fail loudly.
     exec_python = Path(exec_python) if exec_python else default_exec_python()
     exec_env = probe_exec_env(exec_python)
@@ -834,8 +838,18 @@ def eval_accuracy(
     rows = _load_rows(ds, indices)
 
     t0 = time.perf_counter()
-    shot_rows, shot_info = [], None
-    if shots:
+    shot_rows, shot_info, per_task_shots = [], None, None
+    if shots and retrieve:
+        # P1.6: per-problem shots = top-k BM25 matches of the question among train-fold problems only.
+        train_fold = other_fold(fold)
+        train_idx = fold_indices(train_fold)
+        retriever = ShotRetriever([ds[i] for i in train_idx], train_idx)
+        per_task_shots = [retriever.retrieve(r["prompt"], k=shots)[::-1] for r in rows]  # most similar last
+        assert not {i for ids in per_task_shots for i in ids} & set(indices), "retrieved shots leaked from the eval fold"
+        shot_info = {"k": shots, "from_fold": train_fold, "retriever": "bm25", "max_chars": RETRIEVAL_MAX_CHARS,
+                     "order": "most similar last"}
+        print(f"Retrieval few-shot: {shots} BM25 examples per problem from fold {train_fold}")
+    elif shots:
         train_fold = other_fold(fold)
         train_idx = fold_indices(train_fold)
         pos = select_shots([ds[i] for i in train_idx], k=shots, seed=SHOT_SEED)
@@ -844,7 +858,11 @@ def eval_accuracy(
         assert not set(shot_ids) & set(indices), "few-shot examples leaked from the eval fold"
         shot_info = {"k": shots, "from_fold": train_fold, "seed": SHOT_SEED, "dataset_indices": shot_ids}
         print(f"Few-shot: {shots} examples from fold {train_fold}: {shot_ids}")
-    prompts = [build_ds1000_prompt(r["prompt"], shots=shot_rows) for r in rows]
+    if per_task_shots is not None:
+        prompts = [build_ds1000_prompt(r["prompt"], shots=[ds[i] for i in ids])
+                   for r, ids in zip(rows, per_task_shots)]
+    else:
+        prompts = [build_ds1000_prompt(r["prompt"], shots=shot_rows) for r in rows]
     gens = generate_batched(model, tokenizer, prompts, stop_token_ids, max_new_tokens, batch_size)
     gen_secs = time.perf_counter() - t0
     print(f"Generation finished in {gen_secs:.0f}s (batch size {batch_size})")
@@ -872,6 +890,7 @@ def eval_accuracy(
             "stop_reason": g["stop_reason"],
             "token_delta_vs_base_pct": delta,
             "raw_output": g["raw_output"],
+            **({"retrieved_indices": per_task_shots[i]} if per_task_shots is not None else {}),
         })
 
     output_dir = Path("eval_outputs") / model_tag
@@ -1039,6 +1058,9 @@ if __name__ == "__main__":
     parser.add_argument("--batch_size", type=int, default=8, help="Generation batch size (accuracy mode)")
     parser.add_argument("--shots", type=int, default=0,
                         help="Few-shot prompting: number of DS-1000 examples taken from the train fold (default 0)")
+    parser.add_argument("--retrieve", choices=["bm25"], default=None,
+                        help="P1.6: with --shots K, pick each problem's K shots by BM25 similarity over the train "
+                             "fold instead of the fixed seed-0 shots (run tag gets -bm25)")
     parser.add_argument("--tag", type=str, default=None,
                         help="Result name in the report (default: model dir name, plus -<k>shot with --shots)")
     parser.add_argument("--latency_problems", type=int, default=50, help="Size of the fixed latency subset")
@@ -1085,4 +1107,5 @@ if __name__ == "__main__":
             shots=args.shots,
             model_tag=args.tag,
             subset=args.subset,
+            retrieve=args.retrieve,
         )
