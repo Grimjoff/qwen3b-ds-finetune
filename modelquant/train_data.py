@@ -1,0 +1,96 @@
+"""Training-data construction for `train.py` (P2.2). CPU only; heavy imports (datasets) are lazy.
+
+A run config (YAML, see `configs/`) lists `data.sources`; each source contributes ChatML training texts:
+- `ds1000`: DS-1000 problems of `data.fold`, built by `build_ds1000_example` (single source of truth for prompts).
+- `generic_curated`: `processed_ml_dataset` rows passing the keyword/ast filter, cleaned of prose. The system
+  prompt is `data.generic_system_prompt`: `legacy` (what `train_aligned.py` used, kept for reproduction),
+  `ds1000` (the DS-1000 `SYSTEM_PROMPT`) or `none`.
+- `generic_raw`: `processed_ml_dataset` rows unchanged (what `train_baseline.py` used).
+Everything is shuffled with the run seed.
+"""
+import ast
+import random
+import re
+import textwrap
+
+LEGACY_GENERIC_SYSTEM = ("You are an expert Python data science assistant. "
+                         "Output only executable Python code.")
+KEYWORDS = ["pandas", "pd.", "numpy", "np.", "sklearn", "scikit-learn"]
+SOURCES = ("ds1000", "generic_curated", "generic_raw")
+GENERIC_SYSTEM_VARIANTS = ("legacy", "ds1000", "none")
+_PROSE_PREFIXES = ("here is", "here's", "sure", "certainly", "in this code", "this code",
+                   "hope this", "explanation:", "note:", "output:")
+
+
+def clean_code_solution(text: str) -> str:
+    """Cleans markdown fences, stray backticks, <code> tags, and conversational prose."""
+    md_match = re.search(r"```(?:python)?\s*(.*?)\s*```", text, re.DOTALL)
+    if md_match:
+        text = md_match.group(1)
+    text = re.sub(r"^\s*```(?:python)?\s*", "", text)
+    text = re.sub(r"\s*```\s*$", "", text)
+    text = re.sub(r"</?code>", "", text)
+    kept = [l for l in text.split("\n") if not l.strip().lower().startswith(_PROSE_PREFIXES)]
+    return textwrap.dedent("\n".join(kept).strip()).strip()
+
+
+def _generic_system(variant: str) -> str | None:
+    if variant == "legacy":
+        return LEGACY_GENERIC_SYSTEM
+    if variant == "ds1000":
+        from modelquant.ds1000_common import SYSTEM_PROMPT
+        return SYSTEM_PROMPT
+    if variant == "none":
+        return None
+    raise ValueError(f"generic_system_prompt must be one of {GENERIC_SYSTEM_VARIANTS}, got {variant!r}")
+
+
+def curate_generic_texts(raw_texts: list[str], system_variant: str = "legacy") -> list[str]:
+    """Filter + clean ChatML rows of `processed_ml_dataset` (logic of the old `train_aligned.curate_dataset`)."""
+    system = _generic_system(system_variant)
+    head = f"<|im_start|>system\n{system}<|im_end|>\n" if system else ""
+    out = []
+    for raw in raw_texts:
+        u = re.search(r"<\|im_start\|>user\n(.*?)<\|im_end\|>", raw, re.DOTALL)
+        a = re.search(r"<\|im_start\|>assistant\n(.*?)<\|im_end\|>", raw, re.DOTALL)
+        if not u or not a:
+            continue
+        user, asst = u.group(1).strip(), a.group(1).strip()
+        if not any(k in (user + " " + asst).lower() for k in KEYWORDS):
+            continue
+        code = clean_code_solution(asst)
+        if not code:
+            continue
+        try:
+            ast.parse(code)
+        except Exception:
+            continue
+        out.append(f"{head}<|im_start|>user\n{user}<|im_end|>\n<|im_start|>assistant\n{code}<|im_end|>")
+    return out
+
+
+def build_texts(data_cfg: dict, seed: int) -> tuple[list[str], dict[str, int]]:
+    """Return (shuffled training texts, per-source counts) for a config's `data` section."""
+    sources = data_cfg.get("sources") or []
+    if not sources or any(s not in SOURCES for s in sources):
+        raise ValueError(f"data.sources must be a non-empty subset of {SOURCES}, got {sources}")
+    counts, texts = {}, []
+    generic_rows = None
+    if any(s.startswith("generic") for s in sources):
+        from datasets import load_from_disk
+        generic_rows = [r["text"] for r in load_from_disk(data_cfg.get("dataset_path", "./processed_ml_dataset"))]
+    for src in sources:
+        if src == "ds1000":
+            from datasets import load_dataset
+            from modelquant.ds1000_common import build_ds1000_example
+            from modelquant.splits import fold_indices
+            ds = load_dataset("xlangai/DS-1000", split="test").select(fold_indices(data_cfg.get("fold", "A")))
+            part = [build_ds1000_example(r) for r in ds]
+        elif src == "generic_curated":
+            part = curate_generic_texts(generic_rows, data_cfg.get("generic_system_prompt", "legacy"))
+        else:
+            part = list(generic_rows)
+        counts[src] = len(part)
+        texts += part
+    random.Random(seed).shuffle(texts)
+    return texts, counts

@@ -1,0 +1,10 @@
+# R1 (TASKS.md Retrain schedule): the current Instruct_Aligned recipe through train.py.
+# No intended difference vs the old train_aligned.py (same data, mix, hyperparameters, seed 42).
+# Validation split (P2.8) and target style (P2.7) are added later; they are not part of this config yet.
+run_name: sft-mix-raw-q3b-s42
+base_model: unsloth/Qwen2.5-3B-Instruct
+seed: 42
+data:
+  sources: [ds1000, generic_curated]
+  fold: A
+  generic_system_prompt: legacy
