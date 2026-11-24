@@ -19,11 +19,13 @@ DEFAULTS = {
         "dataset_path": "./processed_ml_dataset",
         "generic_system_prompt": "legacy",
         "target_style": "raw",             # P2.7: raw | inline (DS-1000 `def g` wrapper unwrapped)
+        "validation": False,               # P2.8: hold out the frozen validation subset of fold A (needs fold A)
     },
     "lora": {"r": 16, "alpha": 16, "dropout": 0.0,
              "target_modules": ["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj"]},
     "train": {"epochs": 2, "lr": 1e-4, "batch_size": 2, "grad_accum": 4, "warmup_steps": 25,
-              "weight_decay": 0.01, "scheduler": "cosine", "logging_steps": 10, "response_only": True},
+              "weight_decay": 0.01, "scheduler": "cosine", "logging_steps": 10, "response_only": True,
+              "evals_per_epoch": 2},       # P2.8: eval_loss on the validation subset (only if data.validation)
 }
 RUN_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 
@@ -54,6 +56,8 @@ def validate(cfg: dict) -> dict:
         raise ValueError(f"data.generic_system_prompt must be one of {GENERIC_SYSTEM_VARIANTS}")
     if d["target_style"] not in TARGET_STYLES:
         raise ValueError(f"data.target_style must be one of {TARGET_STYLES}")
+    if d["validation"] and (d["fold"] != "A" or "ds1000" not in d["sources"]):
+        raise ValueError("data.validation needs fold A and the ds1000 source")
     if not cfg["train"]["response_only"]:
         raise ValueError("train.response_only=false is not supported: P2.2 always trains on responses only")
     return cfg

@@ -8,3 +8,4 @@ data:
   fold: A
   generic_system_prompt: legacy
   target_style: inline
+  validation: true   # P2.8: fold A minus the frozen validation subset (splits/ds1000_val_from_A.json)

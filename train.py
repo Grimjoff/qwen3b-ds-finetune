@@ -3,12 +3,13 @@
     python train.py configs/sft-mix-raw-q3b-s42.yaml [--eval] [--set train.epochs=3 ...]
 
 Outputs: `runs/<run_name>/` (config.yaml = resolved config, meta.json = git commit/versions/data counts,
-loss_log.json), `adapters/<run_name>/` (LoRA adapter), `models/<run_name>/` (merged 16-bit).
+loss_log.json, label_check.json), `adapters/<run_name>/` (LoRA adapter), `models/<run_name>/` (merged 16-bit).
 Replaces `train_aligned.py` / `train_baseline.py` (kept until R1 is accepted, then moved to archive/).
 GPU only for the actual run; `--dry_run` builds the data and writes the config on CPU.
 """
 import argparse
 import json
+import math
 import subprocess
 import sys
 from pathlib import Path
@@ -16,7 +17,7 @@ from pathlib import Path
 import yaml
 
 from modelquant.train_config import load_config, run_paths
-from modelquant.train_data import build_texts
+from modelquant.train_data import build_texts, build_val_texts
 
 
 def parse_overrides(pairs: list[str]) -> dict:
@@ -43,10 +44,11 @@ def git_commit() -> str:
         return "unknown"
 
 
-def write_run_record(cfg: dict, counts: dict, run_dir: Path) -> None:
+def write_run_record(cfg: dict, counts: dict, run_dir: Path, n_val: int = 0) -> None:
     run_dir.mkdir(parents=True, exist_ok=True)
     (run_dir / "config.yaml").write_text(yaml.safe_dump(cfg, sort_keys=False), encoding="utf-8")
-    meta = {"git_commit": git_commit(), "data_counts": counts, "total_rows": sum(counts.values())}
+    meta = {"git_commit": git_commit(), "data_counts": counts, "total_rows": sum(counts.values()),
+            "validation_rows": n_val}
     try:
         import importlib.metadata as md
         meta["versions"] = {p: md.version(p) for p in ("torch", "transformers", "trl", "peft", "unsloth", "datasets")}
@@ -67,8 +69,9 @@ def main():
     cfg = load_config(args.config, parse_overrides(args.set))
     paths = run_paths(cfg)
     texts, counts = build_texts(cfg["data"], cfg["seed"])
-    print(f"Run {cfg['run_name']}: {len(texts)} training rows {counts}")
-    write_run_record(cfg, counts, paths["run_dir"])
+    val_texts = build_val_texts(cfg["data"])
+    print(f"Run {cfg['run_name']}: {len(texts)} training rows {counts}, {len(val_texts)} validation rows")
+    write_run_record(cfg, counts, paths["run_dir"], len(val_texts))
     if args.dry_run:
         print(f"Dry run: record written to {paths['run_dir']}")
         return
@@ -92,16 +95,32 @@ def main():
 
     adapter_tmp = paths["model"].with_name(paths["model"].name + "_adapter")
     adapter_tmp.mkdir(parents=True, exist_ok=True)
+    # P2.8: with validation on, log eval_loss `evals_per_epoch` times per epoch and keep one adapter per epoch
+    # (checkpoint-<step> under <adapter_tmp>/); the per-epoch val pass@1 is run afterwards by scripts/val_curve.py.
+    eval_kw = {"save_strategy": "no"}
+    if val_texts:
+        steps_per_epoch = math.ceil(len(texts) / (t["batch_size"] * t["grad_accum"]))
+        eval_kw = dict(eval_strategy="steps", eval_steps=max(1, steps_per_epoch // t["evals_per_epoch"]),
+                       per_device_eval_batch_size=t["batch_size"], save_strategy="epoch", save_total_limit=None)
     trainer = SFTTrainer(
         model=model, tokenizer=tokenizer, train_dataset=Dataset.from_dict({"text": texts}),
+        eval_dataset=Dataset.from_dict({"text": val_texts}) if val_texts else None,
         dataset_text_field="text", max_seq_length=cfg["max_seq_length"], dataset_num_proc=2,
         args=TrainingArguments(
             per_device_train_batch_size=t["batch_size"], gradient_accumulation_steps=t["grad_accum"],
             warmup_steps=t["warmup_steps"], num_train_epochs=t["epochs"], learning_rate=t["lr"],
-            lr_scheduler_type=t["scheduler"], weight_decay=t["weight_decay"], save_strategy="no", bf16=True,
-            logging_steps=t["logging_steps"], optim="adamw_8bit", output_dir=str(adapter_tmp), seed=cfg["seed"]))
+            lr_scheduler_type=t["scheduler"], weight_decay=t["weight_decay"], bf16=True,
+            logging_steps=t["logging_steps"], optim="adamw_8bit", output_dir=str(adapter_tmp), seed=cfg["seed"], **eval_kw))
     trainer = train_on_responses_only(
         trainer, instruction_part="<|im_start|>user\n", response_part="<|im_start|>assistant\n")
+    # P2.8 one-time check: labels are -100 on all system/user tokens and the assistant header, real on the
+    # assistant tokens incl. <|im_end|>. Fails before any training step if the mask is wrong.
+    from modelquant.label_check import check_dataset_masks
+    label_report = check_dataset_masks(trainer.train_dataset, tokenizer, n=8)
+    (paths["run_dir"] / "label_check.json").write_text(json.dumps(label_report, indent=2), encoding="utf-8")
+    print(f"Label mask OK on {label_report['checked']} rows ({label_report['supervised_tokens']}/"
+          f"{label_report['total_tokens']} tokens supervised). Example supervised text:"
+          "\n" + label_report["example_supervised_text"][:300])
     trainer.train()
     (paths["run_dir"] / "loss_log.json").write_text(json.dumps(trainer.state.log_history, indent=2), encoding="utf-8")
 

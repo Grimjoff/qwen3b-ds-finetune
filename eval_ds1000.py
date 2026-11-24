@@ -17,7 +17,7 @@ from datasets import load_dataset
 from transformers import TextIteratorStreamer
 
 from modelquant.ds1000_common import build_ds1000_prompt, extract_solution, fit_solution_to_context, select_shots
-from modelquant.splits import SPLIT_PATH, fold_indices, other_fold
+from modelquant.splits import SPLIT_PATH, VAL_PATH, fold_indices, load_validation, other_fold
 from modelquant.stats import compare_runs, describe_protocol, protocol_key, wilson_ci
 
 # Bump on any change that can alter a verdict (extract/fit/exec harness). Runs are only compared in the
@@ -798,8 +798,12 @@ def eval_accuracy(
     workers: int | None = None,
     shots: int = 0,
     model_tag: str | None = None,
+    subset: str | None = None,
 ):
     """Accuracy mode: batched greedy generation, then parallel tests. Stores raw outputs.
+
+    `subset="val"` (P2.8): evaluate the frozen validation subset of fold A instead of a whole fold. Results go to
+    `eval_results/val/` (never the leaderboard), with split fold `A-val`, so they can't be mixed with fold-B runs.
 
     `shots` > 0: few-shot prompting with that many examples from the train fold (the other fold)."""
     model_tag = model_tag or (Path(model_path).name + (f"-{shots}shot" if shots else ""))
@@ -813,11 +817,19 @@ def eval_accuracy(
     model, tokenizer, stop_token_ids = load_model(model_path, load_in_4bit)
     base_tokens_map = load_baseline_token_map(baseline_path)
 
-    indices = fold_indices(fold)
+    if subset == "val":
+        assert fold.upper() == "A" and not shots, "--subset val is the validation subset of fold A (no few-shot)"
+        indices = load_validation()
+        split_info_base = {"file": VAL_PATH.name, "fold": "A-val"}
+    elif subset:
+        raise ValueError(f"unknown subset {subset!r}")
+    else:
+        indices = fold_indices(fold)
+        split_info_base = {"file": SPLIT_PATH.name, "fold": fold.upper()}
     if limit:
         indices = indices[:limit]
-    split_info = {"file": SPLIT_PATH.name, "fold": fold.upper(), "n_problems": len(indices)}
-    print(f"Fetching xlangai/DS-1000 fold {fold.upper()} ({len(indices)} problems, {SPLIT_PATH.name})...")
+    split_info = {**split_info_base, "n_problems": len(indices)}
+    print(f"Fetching xlangai/DS-1000 {split_info['fold']} ({len(indices)} problems, {split_info['file']})...")
     ds = load_dataset("xlangai/DS-1000", split="test")
     rows = _load_rows(ds, indices)
 
@@ -879,8 +891,10 @@ def eval_accuracy(
                         "decoding": "greedy", "generation_seconds": round(gen_secs, 1),
                         "torch": torch.__version__, "few_shot": shot_info},
         model_tag=model_tag,
+        **({"eval_results_dir": Path("eval_results") / "val"} if subset else {}),
     )
-    generate_benchmark_report()
+    if not subset:
+        generate_benchmark_report()
     return pass_rate
 
 
@@ -1017,6 +1031,9 @@ if __name__ == "__main__":
     parser.add_argument("--fold", type=str, default="B", choices=["A", "B"],
                         help="DS-1000 fold to evaluate on (splits/ds1000_grouped_2fold.json). Default B = "
                              "held-out fold when training on A")
+    parser.add_argument("--subset", choices=["val"], default=None,
+                        help="P2.8: evaluate the frozen validation subset of fold A (use with --fold A); "
+                             "results go to eval_results/val/")
     parser.add_argument("--limit", type=int, default=None, help="Evaluate only the first N problems of the fold (debugging)")
     parser.add_argument("--max_new_tokens", type=int, default=256, help="Maximum new tokens to generate")
     parser.add_argument("--batch_size", type=int, default=8, help="Generation batch size (accuracy mode)")
@@ -1067,4 +1084,5 @@ if __name__ == "__main__":
             workers=args.workers,
             shots=args.shots,
             model_tag=args.tag,
+            subset=args.subset,
         )

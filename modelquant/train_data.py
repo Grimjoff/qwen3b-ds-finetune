@@ -83,8 +83,9 @@ def build_texts(data_cfg: dict, seed: int) -> tuple[list[str], dict[str, int]]:
         if src == "ds1000":
             from datasets import load_dataset
             from modelquant.ds1000_common import build_ds1000_example
-            from modelquant.splits import fold_indices
-            ds = load_dataset("xlangai/DS-1000", split="test").select(fold_indices(data_cfg.get("fold", "A")))
+            from modelquant.splits import train_indices
+            ds = load_dataset("xlangai/DS-1000", split="test").select(
+                train_indices(data_cfg.get("fold", "A"), data_cfg.get("validation", False)))
             part = [build_ds1000_example(r, data_cfg.get("target_style", "raw")) for r in ds]
         elif src == "generic_curated":
             part = curate_generic_texts(generic_rows, data_cfg.get("generic_system_prompt", "legacy"))
@@ -94,3 +95,15 @@ def build_texts(data_cfg: dict, seed: int) -> tuple[list[str], dict[str, int]]:
         texts += part
     random.Random(seed).shuffle(texts)
     return texts, counts
+
+
+def build_val_texts(data_cfg: dict) -> list[str]:
+    """P2.8: ChatML texts of the frozen validation subset (same target style as training), for eval loss.
+    Empty when `data.validation` is off."""
+    if not data_cfg.get("validation", False):
+        return []
+    from datasets import load_dataset
+    from modelquant.ds1000_common import build_ds1000_example
+    from modelquant.splits import load_validation
+    ds = load_dataset("xlangai/DS-1000", split="test").select(load_validation())
+    return [build_ds1000_example(r, data_cfg.get("target_style", "raw")) for r in ds]

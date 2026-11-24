@@ -63,3 +63,15 @@ def test_curate_generic_filters_and_system_variants():
     assert curate_generic_texts(rows, "none")[0].startswith("<|im_start|>user")
     from modelquant.ds1000_common import SYSTEM_PROMPT
     assert SYSTEM_PROMPT in curate_generic_texts(rows, "ds1000")[0]
+
+
+def test_validation_flag_and_r1_r2_use_it(tmp_path):
+    for n in ("sft-mix-raw-q3b-s42", "sft-mix-inline-q3b-s42"):
+        assert load_config(ROOT / "configs" / f"{n}.yaml")["data"]["validation"] is True
+    p = tmp_path / "x.yaml"
+    p.write_text("data:\n  sources: [ds1000]\n", encoding="utf-8")
+    assert load_config(p)["data"]["validation"] is False
+    with pytest.raises(ValueError):
+        load_config(p, {"data": {"validation": True, "fold": "B"}})
+    with pytest.raises(ValueError):
+        load_config(p, {"data": {"validation": True, "sources": ["generic_raw"]}})
