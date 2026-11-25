@@ -1,0 +1,72 @@
+diff --git a/modelquant/train_config.py b/modelquant/train_config.py
+index 8296b71..a34f7b8 100644
+--- a/modelquant/train_config.py
++++ b/modelquant/train_config.py
+@@ -5,6 +5,7 @@ from pathlib import Path
+ 
+ import yaml
+ 
++from modelquant.data_options import validate_options
+ from modelquant.ds1000_common import TARGET_STYLES
+ from modelquant.train_data import GENERIC_SYSTEM_VARIANTS, SOURCES
+ 
+@@ -21,6 +22,9 @@ DEFAULTS = {
+         "target_style": "raw",             # P2.7: raw | inline (DS-1000 `def g` wrapper unwrapped)
+         "decontaminate": True,             # P1.7: drop generic rows overlapping the eval fold (13-gram / long-line)
+         "rft_path": None,                  # P2.4: rft_train.jsonl from scripts/rft_build.py (source `rft`)
++        "repeat": {},                      # P2.3: {source: k} repeat a source's rows k times (e.g. {ds1000: 3})
++        "exclude_libraries": [],           # P2.10: drop ds1000/rft rows of these libraries (held-out arm)
++        "drop_random_like": [],            # P2.10: size-matched control, see modelquant/data_options.py
+         "validation": False,               # P2.8: hold out the frozen validation subset of fold A (needs fold A)
+     },
+     "lora": {"r": 16, "alpha": 16, "dropout": 0.0,
+@@ -62,6 +66,7 @@ def validate(cfg: dict) -> dict:
+         raise ValueError("source `rft` needs data.rft_path")
+     if d["validation"] and (d["fold"] != "A" or not {"ds1000", "rft"} & set(d["sources"])):
+         raise ValueError("data.validation needs fold A and the ds1000 or rft source")
++    validate_options(d)
+     if not cfg["train"]["response_only"]:
+         raise ValueError("train.response_only=false is not supported: P2.2 always trains on responses only")
+     return cfg
+diff --git a/modelquant/train_data.py b/modelquant/train_data.py
+index 16b2382..6f40c3a 100644
+--- a/modelquant/train_data.py
++++ b/modelquant/train_data.py
+@@ -14,6 +14,8 @@ import random
+ import re
+ import textwrap
+ 
++from modelquant.data_options import apply_options
++
+ LEGACY_GENERIC_SYSTEM = ("You are an expert Python data science assistant. "
+                          "Output only executable Python code.")
+ KEYWORDS = ["pandas", "pd.", "numpy", "np.", "sklearn", "scikit-learn"]
+@@ -89,6 +91,7 @@ def build_texts(data_cfg: dict, seed: int) -> tuple[list[str], dict[str, int]]:
+         counts["generic_dropped_contaminated"] = len(bad)
+     dropped = counts.pop("generic_dropped_contaminated", None)
+     for src in sources:
++        libs = None   # library per row, only for sources derived from DS-1000
+         if src == "ds1000":
+             from datasets import load_dataset
+             from modelquant.ds1000_common import build_ds1000_example
+@@ -96,15 +99,20 @@ def build_texts(data_cfg: dict, seed: int) -> tuple[list[str], dict[str, int]]:
+             ds = load_dataset("xlangai/DS-1000", split="test").select(
+                 train_indices(data_cfg.get("fold", "A"), data_cfg.get("validation", False)))
+             part = [build_ds1000_example(r, data_cfg.get("target_style", "raw")) for r in ds]
++            libs = [r["metadata"]["library"] for r in ds]
+         elif src == "rft":
+             from modelquant.rft import rft_texts
+             from modelquant.splits import train_indices
++            from modelquant.rft import read_jsonl
+             part = rft_texts(data_cfg["rft_path"], train_indices(data_cfg.get("fold", "A"), data_cfg.get("validation", False)))
++            libs = [r["library"] for r in read_jsonl(data_cfg["rft_path"])]
+         elif src == "generic_curated":
+             part = curate_generic_texts(generic_rows, data_cfg.get("generic_system_prompt", "legacy"))
+         else:
+             part = list(generic_rows)
++        part, opt_stats = apply_options(part, libs, src, data_cfg, seed)   # P2.3/P2.10 row options (no-op by default)
+         counts[src] = len(part)
++        counts.update({f"_{src}_{k}": v for k, v in opt_stats.items()})    # metadata, excluded from row totals
+         texts += part
+     if dropped is not None:
+         counts["_dropped_contaminated"] = dropped   # metadata, not a source: excluded from row totals by callers
