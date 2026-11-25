@@ -1,0 +1,37 @@
+{
+  "model": "models\\sft-mix-raw-q3b-s42",
+  "tag": "sft-mix-raw-q3b-s42",
+  "precision": "16bit",
+  "max_new_tokens": 768,
+  "harness_version": "general-2026-11-19",
+  "timestamp": "2026-11-25T05:38:03",
+  "datasets": {
+    "humaneval": {
+      "n": 164,
+      "truncated": 1
+    },
+    "mbpp": {
+      "n": 378,
+      "truncated": 3
+    }
+  },
+  "provenance": {
+    "git_commit": "66cd70050f2f43dc5f86f73963823ac40880914f+dirty",
+    "python": "3.11.4",
+    "lib_versions": {
+      "torch": "2.6.0+cu124",
+      "transformers": "5.17.0",
+      "trl": "1.15.0",
+      "peft": "0.21.2",
+      "unsloth": "2026.11.4",
+      "unsloth_zoo": "2026.11.4",
+      "bitsandbytes": "0.50.2",
+      "accelerate": "1.15.0",
+      "datasets": "4.8.5",
+      "torchao": "0.18.0",
+      "numpy": "2.4.6",
+      "evalplus": "0.3.1"
+    }
+  },
+  "generation_seconds": 5214.6
+}

@@ -8,6 +8,7 @@
 | Model | Precision | Pass@1 (%) | 95% CI (Wilson) | Solved / Total | Avg Tokens | Median Tokens | Avg Δ vs Base | Median Δ vs Base | Per-problem mean Δ | Natural Stop % | Harness | Last Evaluated |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
 | **`Qwen2.5-Coder-3B-Instruct`** | 16bit | **37.5%** | [33.4, 41.9] | 187/498 | 45.3 | 27.0 | -11.2% | -21.7% | **+20.0%** | 98.4% | 2026-11-18-p0 | 2026-11-18 |
+| **`sft-mix-raw-q3b-s42`** | 16bit | **36.1%** | [32.0, 40.5] | 180/498 | 30.8 | 27.0 | -39.6% | -21.7% | **-12.2%** | 100.0% | 2026-11-18-p0 | 2026-11-25 |
 | **`Instruct_Aligned`** | 16bit | **33.5%** | [29.5, 37.8] | 167/498 | 29.9 | 27.0 | -41.4% | -21.7% | **-12.6%** | 100.0% | 2026-11-18-p0 | 2026-11-18 |
 | **`Qwen2.5-3B-Instruct`** | 16bit | **29.3%** | [25.5, 33.5] | 146/498 | 51.0 | 34.5 | – | – | Baseline | 99.6% | 2026-11-18-p0 | 2026-11-18 |
 | **`Qwen2.5-3B-Instruct-3shot`** | 16bit | **29.1%** | [25.3, 33.3] | 145/498 | 123.6 | 79.0 | +142.4% | +129.0% | **+250.8%** | 73.7% | 2026-11-18-p0 | 2026-11-18 |
@@ -23,6 +24,7 @@
 | Model | Pass@1 (%) | 95% CI | Both | Only model | Only base | McNemar p | Δ vs base (pp) [95% CI] |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
 | `Qwen2.5-Coder-3B-Instruct` | 37.5 | [33.4, 41.9] | 113 | 74 | 33 | 0.000 * | +8.2 [+4.2, +12.2] |
+| `sft-mix-raw-q3b-s42` | 36.1 | [32.0, 40.5] | 96 | 84 | 50 | 0.004 * | +6.8 [+2.2, +11.2] |
 | `Instruct_Aligned` | 33.5 | [29.5, 37.8] | 94 | 73 | 52 | 0.073 | +4.2 [-0.2, +8.6] |
 | `Qwen2.5-3B-Instruct` (base) | 29.3 | [25.5, 33.5] | – | – | – | – | – |
 | `Qwen2.5-3B-Instruct-3shot` | 29.1 | [25.3, 33.3] | 98 | 47 | 48 | 1.000 | -0.2 [-4.0, +3.6] |
@@ -39,6 +41,10 @@
 | `Qwen2.5-Coder-3B-Instruct` | Origin | 45.1% | [38.8, 51.6] | 102/226 |
 | `Qwen2.5-Coder-3B-Instruct` | Semantic | 40.5% | [32.0, 49.6] | 47/116 |
 | `Qwen2.5-Coder-3B-Instruct` | Surface | 31.6% | [22.2, 42.7] | 24/76 |
+| `sft-mix-raw-q3b-s42` | Difficult-Rewrite | 10.0% | [5.2, 18.5] | 8/80 |
+| `sft-mix-raw-q3b-s42` | Origin | 42.0% | [35.8, 48.6] | 95/226 |
+| `sft-mix-raw-q3b-s42` | Semantic | 36.2% | [28.0, 45.3] | 42/116 |
+| `sft-mix-raw-q3b-s42` | Surface | 46.0% | [35.3, 57.2] | 35/76 |
 | `Instruct_Aligned` | Difficult-Rewrite | 6.2% | [2.7, 13.8] | 5/80 |
 | `Instruct_Aligned` | Origin | 40.3% | [34.1, 46.8] | 91/226 |
 | `Instruct_Aligned` | Semantic | 31.9% | [24.1, 40.8] | 37/116 |
@@ -66,6 +72,7 @@
 | Model | Syntax Errors | Assertion Errors | Runtime Errors | Timeouts |
 | :--- | :---: | :---: | :---: | :---: |
 | `Qwen2.5-Coder-3B-Instruct` | 7 | 199 | 105 | 0 |
+| `sft-mix-raw-q3b-s42` | 0 | 195 | 123 | 0 |
 | `Instruct_Aligned` | 1 | 216 | 114 | 0 |
 | `Qwen2.5-3B-Instruct` | 6 | 182 | 164 | 0 |
 | `Qwen2.5-3B-Instruct-3shot` | 78 | 177 | 98 | 0 |
@@ -75,6 +82,7 @@
 | Model | Top exception types |
 | :--- | :--- |
 | `Qwen2.5-Coder-3B-Instruct` | AssertionError (199), NameError (29), ValueError (25), TypeError (22), AttributeError (13) |
+| `sft-mix-raw-q3b-s42` | AssertionError (195), TypeError (30), ValueError (30), NameError (21), AttributeError (11) |
 | `Instruct_Aligned` | AssertionError (216), TypeError (30), ValueError (29), AttributeError (15), KeyError (12) |
 | `Qwen2.5-3B-Instruct` | AssertionError (182), NameError (49), ValueError (32), TypeError (28), KeyError (27) |
 | `Qwen2.5-3B-Instruct-3shot` | AssertionError (177), SyntaxError (78), NameError (27), ValueError (25), TypeError (16) |
@@ -90,6 +98,13 @@
 | `Qwen2.5-Coder-3B-Instruct` | Scipy | 28.3% | 15/53 | 78.9 |
 | `Qwen2.5-Coder-3B-Instruct` | Sklearn | 28.1% | 16/57 | 66.0 |
 | `Qwen2.5-Coder-3B-Instruct` | Pytorch | 29.4% | 10/34 | 34.8 |
+| `sft-mix-raw-q3b-s42` | Pandas | 21.4% | 31/145 | 37.5 |
+| `sft-mix-raw-q3b-s42` | Numpy | 43.6% | 48/110 | 24.8 |
+| `sft-mix-raw-q3b-s42` | Matplotlib | 58.4% | 45/77 | 25.8 |
+| `sft-mix-raw-q3b-s42` | Tensorflow | 54.5% | 12/22 | 26.7 |
+| `sft-mix-raw-q3b-s42` | Scipy | 30.2% | 16/53 | 36.6 |
+| `sft-mix-raw-q3b-s42` | Sklearn | 28.1% | 16/57 | 33.5 |
+| `sft-mix-raw-q3b-s42` | Pytorch | 35.3% | 12/34 | 21.9 |
 | `Instruct_Aligned` | Pandas | 15.9% | 23/145 | 37.0 |
 | `Instruct_Aligned` | Numpy | 41.8% | 46/110 | 24.6 |
 | `Instruct_Aligned` | Matplotlib | 55.8% | 43/77 | 26.3 |
@@ -121,4 +136,4 @@
 - **Execution Testing**: Code verified against original DS-1000 test cases with strict assertion checks, each problem in its own process and temp working dir (run in parallel, CPU cores - 1 workers), using a Python 3.10 interpreter pinned to the official DS-1000 library versions (pandas 1.5.3, numpy 1.26.4, ...; see `requirements-exec.txt`). Interpreter and library versions are recorded in each result JSON (`metadata.exec_env`).
 - **Harness validation**: the unmodified DS-1000 reference solutions run through the same extract/fit/execute path as model outputs: **1000/1000 pass** (checked 2026-11-18; `scripts/check_references.py`), so the harness itself caps no model's score.
 
-*Report generated automatically on 2026-11-18 18:52:24.*
+*Report generated automatically on 2026-11-25 05:37:47.*

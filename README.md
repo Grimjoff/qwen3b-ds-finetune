@@ -14,8 +14,7 @@ modelquant/            library code (imported by the scripts below)
   stats.py             Wilson CI, McNemar, paired bootstrap, protocol key
 eval_ds1000.py         DS-1000 accuracy / latency eval, BENCHMARK.md report
 eval_general.py        HumanEval+/MBPP+ regression check (evalplus)
-train_aligned.py       QLoRA SFT on DS-1000 fold A + generic data -> models/Instruct_Aligned
-train_baseline.py      QLoRA SFT on generic data only -> models/Instruct_Baseline
+train.py + configs/    YAML-driven QLoRA SFT (R1: DS-1000 fold A + generic data); old train_aligned/train_baseline are in archive/
 prepare_data.py        builds processed_ml_dataset/ (generic training data)
 inference.py           interactive demo
 scripts/               one-off tools (check_references.py: harness validation on reference solutions)
