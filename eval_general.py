@@ -13,7 +13,7 @@ Stages (evalplus' sandbox needs Linux; generation and sanitizing run anywhere):
         Windows: scripts/score_general_docker.ps1 <dir> runs this inside the ganler/evalplus image.
 
   Report: python eval_general.py --report [--base TAG]  -> sanitized + raw tables, truncation counts, paired
-  McNemar vs the base run (per dataset and pooled), writes eval_results/general/GENERAL.md
+  McNemar vs each run's own base (inferred; --base forces one), writes eval_results/general/GENERAL.md
 
 Pip: `pip install evalplus`. Prompts use the model's default chat template (no DS-1000 system prompt), so
 every model is asked the same thing. pass@1 is reported for the base tests ("HumanEval", "MBPP") and for
@@ -191,21 +191,56 @@ def _paired(base: dict, run: dict, key: str) -> list[str]:
     return rows
 
 
-def report(base_tag: str = "Qwen2.5-3B-Instruct") -> str:
+RUNS_ROOT = Path("runs")
+LEGACY_BASES = {"Instruct_Aligned": "Qwen2.5-3B-Instruct", "Instruct_Baseline": "Qwen2.5-3B-Instruct"}
+REFERENCE_PAIR = ("Qwen2.5-Coder-3B-Instruct", "Qwen2.5-3B-Instruct")  # (run, base): reference comparison, not a fine-tune
+
+
+def _tag_of(model: str) -> str:
+    """Last path component of a model id or path (handles both separators)."""
+    return str(model).replace("\\", "/").rstrip("/").split("/")[-1]
+
+
+def infer_base(run: dict, runs_root: Path = RUNS_ROOT) -> str | None:
+    """Tag of the base model a run was fine-tuned from, or None if the run is itself a base.
+
+    Order: runs/<name>/config.yaml `base_model` (for models/<name>), then LEGACY_BASES, else None
+    (hub ids and unknown local models are treated as bases / not paired)."""
+    model = str(run.get("model", "")).strip()
+    name = _tag_of(model) if model else run.get("tag", "")
+    cfg = runs_root / name / "config.yaml"
+    if cfg.is_file():
+        for line in cfg.read_text(encoding="utf-8").splitlines():
+            if line.startswith("base_model:"):
+                return _tag_of(line.split(":", 1)[1].strip().strip("'\""))
+    return LEGACY_BASES.get(name)
+
+
+def report(base_tag: str | None = None, runs_root: Path = RUNS_ROOT) -> str:
+    """base_tag=None: pair every run with its own inferred base; a tag forces the old single-base behaviour."""
     runs = [json.loads(p.read_text(encoding="utf-8")) for p in sorted(OUT_ROOT.glob("*/results.json"))]
     if not runs:
         return "No scored runs in eval_results/general/."
-    base = next((r for r in runs if r["tag"] == base_tag), None)
+    by_tag = {r["tag"]: r for r in runs}
+    pairs = []  # (run, base)
+    for r in runs:
+        if base_tag is not None:
+            bt = base_tag if r["tag"] != base_tag else None
+        else:
+            bt = infer_base(r, runs_root)
+            if bt is None and r["tag"] == REFERENCE_PAIR[0]:
+                bt = REFERENCE_PAIR[1]
+        if bt in by_tag:
+            pairs.append((r, by_tag[bt]))
     text = "### Sanitized (capability, primary)\n\n" + "\n".join(_table(runs, "results")) + "\n"
     if any("results_raw" in r for r in runs):
         text += "\n### Raw (behaviour as run)\n\n" + "\n".join(_table(runs, "results_raw")) + "\n"
-    if base:
-        for key, title in (("results", "Paired vs base, sanitized"), ("results_raw", "Paired vs base, raw")):
-            rows = [l for r in runs if r is not base for l in _paired(base, r, key)]
-            if rows:
-                text += (f"\n### {title} (strict '+' criterion, exact McNemar; FLAG = pooled drop with p < 0.05)\n\n"
-                         "| Comparison | Set | n | only run | only base | diff | p |\n|---|---|---|---|---|---|---|\n"
-                         + "\n".join(rows) + "\n")
+    for key, title in (("results", "Paired vs own base, sanitized"), ("results_raw", "Paired vs own base, raw")):
+        rows = [l for r, b in pairs for l in _paired(b, r, key)]
+        if rows:
+            text += (f"\n### {title} (strict '+' criterion, exact McNemar; FLAG = pooled drop with p < 0.05)\n\n"
+                     "| Comparison | Set | n | only run | only base | diff | p |\n|---|---|---|---|---|---|---|\n"
+                     + "\n".join(rows) + "\n")
     text += "\nGreedy pass@1, 95% Wilson CIs. Harness: " + ", ".join(sorted({r.get("harness_version", "?") for r in runs})) + "\n"
     (OUT_ROOT / "GENERAL.md").write_text(text, encoding="utf-8")
     return text
@@ -222,7 +257,7 @@ if __name__ == "__main__":
     ap.add_argument("--load_in_4bit", action="store_true")
     ap.add_argument("--sanitize", type=str, default=None, metavar="DIR", help="Sanitize an existing samples dir (any OS)")
     ap.add_argument("--score", type=str, default=None, metavar="DIR", help="Only score an existing samples dir (Linux)")
-    ap.add_argument("--base", default="Qwen2.5-3B-Instruct", help="Base tag for the paired tests in --report")
+    ap.add_argument("--base", default=None, help="Force one base tag for all paired tests in --report (default: each run vs its own base)")
     ap.add_argument("--report", action="store_true", help="Print the tables from scored runs")
     a = ap.parse_args()
     if a.report:
