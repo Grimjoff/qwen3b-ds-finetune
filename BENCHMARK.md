@@ -7,6 +7,7 @@
 
 | Model | Precision | Pass@1 (%) | 95% CI (Wilson) | Solved / Total | Avg Tokens | Median Tokens | Avg Δ vs Base | Median Δ vs Base | Per-problem mean Δ | Natural Stop % | Harness | Last Evaluated |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
+| **`sft-mix-inline-c3b-s42`** | 16bit | **43.8%** | [39.5, 48.2] | 218/498 | 26.7 | 21.0 | -47.6% | -39.1% | **-24.5%** | 100.0% | 2026-11-18-p0 | 2026-11-25 |
 | **`sft-mix-inline-q3b-s42`** | 16bit | **39.0%** | [34.8, 43.3] | 194/498 | 27.9 | 21.0 | -45.3% | -39.1% | **-25.5%** | 100.0% | 2026-11-18-p0 | 2026-11-25 |
 | **`Qwen2.5-Coder-3B-Instruct`** | 16bit | **37.5%** | [33.4, 41.9] | 187/498 | 45.3 | 27.0 | -11.2% | -21.7% | **+20.0%** | 98.4% | 2026-11-18-p0 | 2026-11-18 |
 | **`sft-mix-raw-q3b-s42`** | 16bit | **36.1%** | [32.0, 40.5] | 180/498 | 30.8 | 27.0 | -39.6% | -21.7% | **-12.2%** | 100.0% | 2026-11-18-p0 | 2026-11-25 |
@@ -24,6 +25,7 @@
 
 | Model | Pass@1 (%) | 95% CI | Both | Only model | Only base | McNemar p | Δ vs base (pp) [95% CI] |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| `sft-mix-inline-c3b-s42` | 43.8 | [39.5, 48.2] | 113 | 105 | 33 | 0.000 * | +14.5 [+10.0, +18.9] |
 | `sft-mix-inline-q3b-s42` | 39.0 | [34.8, 43.3] | 105 | 89 | 41 | 0.000 * | +9.6 [+5.2, +14.1] |
 | `Qwen2.5-Coder-3B-Instruct` | 37.5 | [33.4, 41.9] | 113 | 74 | 33 | 0.000 * | +8.2 [+4.2, +12.2] |
 | `sft-mix-raw-q3b-s42` | 36.1 | [32.0, 40.5] | 96 | 84 | 50 | 0.004 * | +6.8 [+2.2, +11.2] |
@@ -39,6 +41,10 @@
 
 | Model | Perturbation type | Pass@1 (%) | 95% CI | Solved / Total |
 | :--- | :--- | :---: | :---: | :---: |
+| `sft-mix-inline-c3b-s42` | Difficult-Rewrite | 20.0% | [12.7, 30.0] | 16/80 |
+| `sft-mix-inline-c3b-s42` | Origin | 46.9% | [40.5, 53.4] | 106/226 |
+| `sft-mix-inline-c3b-s42` | Semantic | 44.0% | [35.3, 53.0] | 51/116 |
+| `sft-mix-inline-c3b-s42` | Surface | 59.2% | [48.0, 69.6] | 45/76 |
 | `sft-mix-inline-q3b-s42` | Difficult-Rewrite | 10.0% | [5.2, 18.5] | 8/80 |
 | `sft-mix-inline-q3b-s42` | Origin | 46.0% | [39.6, 52.5] | 104/226 |
 | `sft-mix-inline-q3b-s42` | Semantic | 37.1% | [28.8, 46.1] | 43/116 |
@@ -77,6 +83,7 @@
 
 | Model | Syntax Errors | Assertion Errors | Runtime Errors | Timeouts |
 | :--- | :---: | :---: | :---: | :---: |
+| `sft-mix-inline-c3b-s42` | 1 | 170 | 109 | 0 |
 | `sft-mix-inline-q3b-s42` | 1 | 185 | 118 | 0 |
 | `Qwen2.5-Coder-3B-Instruct` | 7 | 199 | 105 | 0 |
 | `sft-mix-raw-q3b-s42` | 0 | 195 | 123 | 0 |
@@ -88,6 +95,7 @@
 
 | Model | Top exception types |
 | :--- | :--- |
+| `sft-mix-inline-c3b-s42` | AssertionError (170), ValueError (37), AttributeError (16), NameError (14), TypeError (12) |
 | `sft-mix-inline-q3b-s42` | AssertionError (185), ValueError (28), NameError (23), TypeError (21), AttributeError (11) |
 | `Qwen2.5-Coder-3B-Instruct` | AssertionError (199), NameError (29), ValueError (25), TypeError (22), AttributeError (13) |
 | `sft-mix-raw-q3b-s42` | AssertionError (195), TypeError (30), ValueError (30), NameError (21), AttributeError (11) |
@@ -99,6 +107,13 @@
 
 | Model | Library | Pass@1 (%) | Solved / Total | Avg Tokens |
 | :--- | :--- | :---: | :---: | :---: |
+| `sft-mix-inline-c3b-s42` | Pandas | 31.0% | 45/145 | 31.3 |
+| `sft-mix-inline-c3b-s42` | Numpy | 50.0% | 55/110 | 22.3 |
+| `sft-mix-inline-c3b-s42` | Matplotlib | 58.4% | 45/77 | 26.1 |
+| `sft-mix-inline-c3b-s42` | Tensorflow | 63.6% | 14/22 | 23.6 |
+| `sft-mix-inline-c3b-s42` | Scipy | 41.5% | 22/53 | 27.2 |
+| `sft-mix-inline-c3b-s42` | Sklearn | 38.6% | 22/57 | 28.6 |
+| `sft-mix-inline-c3b-s42` | Pytorch | 44.1% | 15/34 | 20.3 |
 | `sft-mix-inline-q3b-s42` | Pandas | 24.8% | 36/145 | 32.4 |
 | `sft-mix-inline-q3b-s42` | Numpy | 47.3% | 52/110 | 21.5 |
 | `sft-mix-inline-q3b-s42` | Matplotlib | 59.7% | 46/77 | 26.1 |
@@ -151,4 +166,4 @@
 - **Execution Testing**: Code verified against original DS-1000 test cases with strict assertion checks, each problem in its own process and temp working dir (run in parallel, CPU cores - 1 workers), using a Python 3.10 interpreter pinned to the official DS-1000 library versions (pandas 1.5.3, numpy 1.26.4, ...; see `requirements-exec.txt`). Interpreter and library versions are recorded in each result JSON (`metadata.exec_env`).
 - **Harness validation**: the unmodified DS-1000 reference solutions run through the same extract/fit/execute path as model outputs: **1000/1000 pass** (checked 2026-11-18; `scripts/check_references.py`), so the harness itself caps no model's score.
 
-*Report generated automatically on 2026-11-25 07:51:43.*
+*Report generated automatically on 2026-11-25 09:41:17.*
