@@ -75,3 +75,15 @@ def test_validation_flag_and_r1_r2_use_it(tmp_path):
         load_config(p, {"data": {"validation": True, "fold": "B"}})
     with pytest.raises(ValueError):
         load_config(p, {"data": {"validation": True, "sources": ["generic_raw"]}})
+
+
+def test_c3b_configs_differ_from_q3b_only_in_name_and_base():
+    """R3 (P2.9): the Coder-3B runs must be the Gate A recipe with nothing else changed."""
+    for style in ("raw", "inline"):
+        q = load_config(ROOT / "configs" / f"sft-mix-{style}-q3b-s42.yaml")
+        c = load_config(ROOT / "configs" / f"sft-mix-{style}-c3b-s42.yaml")
+        assert c["base_model"] == "unsloth/Qwen2.5-Coder-3B-Instruct"
+        assert c["data"]["target_style"] == style
+        for cfg in (q, c):
+            cfg.pop("run_name"), cfg.pop("base_model")
+        assert q == c

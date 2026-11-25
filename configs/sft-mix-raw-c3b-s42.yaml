@@ -1,0 +1,12 @@
+# R3 (TASKS.md Retrain schedule, P2.9 / Gate B): the Gate A recipe on Qwen2.5-Coder-3B-Instruct.
+# Identical to sft-mix-raw-q3b-s42 except run_name and base_model (tests/test_train_config.py enforces this).
+# Keep ONLY the variant matching the Gate A winner (<style>); the other file stays unused.
+# Train when: Gate A decided, and the Coder-3B general reference exists (eval_results/general/Qwen2.5-Coder-3B-Instruct).
+run_name: sft-mix-raw-c3b-s42
+base_model: unsloth/Qwen2.5-Coder-3B-Instruct
+seed: 42
+data:
+  sources: [ds1000, generic_curated]
+  fold: A
+  generic_system_prompt: legacy
+  validation: true   # P2.8: fold A minus the frozen validation subset (splits/ds1000_val_from_A.json)
