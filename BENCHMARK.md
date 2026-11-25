@@ -12,8 +12,9 @@
 | **`Qwen2.5-Coder-3B-Instruct`** | 16bit | **37.5%** | [33.4, 41.9] | 187/498 | 45.3 | 27.0 | -11.2% | -21.7% | **+20.0%** | 98.4% | 2026-11-18-p0 | 2026-11-18 |
 | **`sft-mix-raw-q3b-s42`** | 16bit | **36.1%** | [32.0, 40.5] | 180/498 | 30.8 | 27.0 | -39.6% | -21.7% | **-12.2%** | 100.0% | 2026-11-18-p0 | 2026-11-25 |
 | **`Instruct_Aligned`** | 16bit | **33.5%** | [29.5, 37.8] | 167/498 | 29.9 | 27.0 | -41.4% | -21.7% | **-12.6%** | 100.0% | 2026-11-18-p0 | 2026-11-18 |
+| **`Qwen2.5-3B-Instruct-3shot`** | 16bit | **29.7%** | [25.9, 33.9] | 148/498 | 158.0 | 79.0 | +209.8% | +129.0% | **+324.0%** | 100.0% | 2026-11-18-p0 | 2026-11-25 |
 | **`Qwen2.5-3B-Instruct`** | 16bit | **29.3%** | [25.5, 33.5] | 146/498 | 51.0 | 34.5 | – | – | Baseline | 99.6% | 2026-11-18-p0 | 2026-11-18 |
-| **`Qwen2.5-3B-Instruct-3shot`** | 16bit | **29.1%** | [25.3, 33.3] | 145/498 | 123.6 | 79.0 | +142.4% | +129.0% | **+250.8%** | 73.7% | 2026-11-18-p0 | 2026-11-18 |
+| **`Qwen2.5-3B-Instruct-3shot-bm25`** | 16bit | **28.7%** | [24.9, 32.8] | 143/498 | 183.9 | 150.5 | +260.6% | +336.2% | **+431.3%** | 100.0% | 2026-11-18-p0 | 2026-11-25 |
 
 > Rows are sorted by point estimate, but differences of a few problems are within the CIs (see the paired comparison below). `legacy` harness = old results, not comparable. Avg/Median Δ compare the run's mean/median generated tokens with the base model's; "Per-problem mean Δ" is the average of per-problem percentage changes, which is dominated by problems where the base answered very briefly, so prefer the other two.
 
@@ -30,8 +31,9 @@
 | `Qwen2.5-Coder-3B-Instruct` | 37.5 | [33.4, 41.9] | 113 | 74 | 33 | 0.000 * | +8.2 [+4.2, +12.2] |
 | `sft-mix-raw-q3b-s42` | 36.1 | [32.0, 40.5] | 96 | 84 | 50 | 0.004 * | +6.8 [+2.2, +11.2] |
 | `Instruct_Aligned` | 33.5 | [29.5, 37.8] | 94 | 73 | 52 | 0.073 | +4.2 [-0.2, +8.6] |
+| `Qwen2.5-3B-Instruct-3shot` | 29.7 | [25.9, 33.9] | 99 | 49 | 47 | 0.919 | +0.4 [-3.4, +4.2] |
 | `Qwen2.5-3B-Instruct` (base) | 29.3 | [25.5, 33.5] | – | – | – | – | – |
-| `Qwen2.5-3B-Instruct-3shot` | 29.1 | [25.3, 33.3] | 98 | 47 | 48 | 1.000 | -0.2 [-4.0, +3.6] |
+| `Qwen2.5-3B-Instruct-3shot-bm25` | 28.7 | [24.9, 32.8] | 86 | 57 | 60 | 0.853 | -0.6 [-4.8, +3.6] |
 
 `*` = p < 0.05 (no multiple-comparison correction).
 
@@ -61,14 +63,18 @@
 | `Instruct_Aligned` | Origin | 40.3% | [34.1, 46.8] | 91/226 |
 | `Instruct_Aligned` | Semantic | 31.9% | [24.1, 40.8] | 37/116 |
 | `Instruct_Aligned` | Surface | 44.7% | [34.1, 55.9] | 34/76 |
+| `Qwen2.5-3B-Instruct-3shot` | Difficult-Rewrite | 16.2% | [9.7, 25.8] | 13/80 |
+| `Qwen2.5-3B-Instruct-3shot` | Origin | 36.3% | [30.3, 42.7] | 82/226 |
+| `Qwen2.5-3B-Instruct-3shot` | Semantic | 29.3% | [21.8, 38.2] | 34/116 |
+| `Qwen2.5-3B-Instruct-3shot` | Surface | 25.0% | [16.6, 35.8] | 19/76 |
 | `Qwen2.5-3B-Instruct` | Difficult-Rewrite | 12.5% | [6.9, 21.5] | 10/80 |
 | `Qwen2.5-3B-Instruct` | Origin | 39.4% | [33.2, 45.9] | 89/226 |
 | `Qwen2.5-3B-Instruct` | Semantic | 30.2% | [22.6, 39.1] | 35/116 |
 | `Qwen2.5-3B-Instruct` | Surface | 15.8% | [9.3, 25.6] | 12/76 |
-| `Qwen2.5-3B-Instruct-3shot` | Difficult-Rewrite | 15.0% | [8.8, 24.4] | 12/80 |
-| `Qwen2.5-3B-Instruct-3shot` | Origin | 36.3% | [30.3, 42.7] | 82/226 |
-| `Qwen2.5-3B-Instruct-3shot` | Semantic | 28.4% | [21.0, 37.2] | 33/116 |
-| `Qwen2.5-3B-Instruct-3shot` | Surface | 23.7% | [15.5, 34.4] | 18/76 |
+| `Qwen2.5-3B-Instruct-3shot-bm25` | Difficult-Rewrite | 8.8% | [4.3, 17.0] | 7/80 |
+| `Qwen2.5-3B-Instruct-3shot-bm25` | Origin | 37.6% | [31.6, 44.1] | 85/226 |
+| `Qwen2.5-3B-Instruct-3shot-bm25` | Semantic | 26.7% | [19.5, 35.4] | 31/116 |
+| `Qwen2.5-3B-Instruct-3shot-bm25` | Surface | 26.3% | [17.7, 37.2] | 20/76 |
 
 ## Latency (fixed subset, batch size 1)
 
@@ -88,8 +94,9 @@
 | `Qwen2.5-Coder-3B-Instruct` | 7 | 199 | 105 | 0 |
 | `sft-mix-raw-q3b-s42` | 0 | 195 | 123 | 0 |
 | `Instruct_Aligned` | 1 | 216 | 114 | 0 |
+| `Qwen2.5-3B-Instruct-3shot` | 2 | 211 | 137 | 0 |
 | `Qwen2.5-3B-Instruct` | 6 | 182 | 164 | 0 |
-| `Qwen2.5-3B-Instruct-3shot` | 78 | 177 | 98 | 0 |
+| `Qwen2.5-3B-Instruct-3shot-bm25` | 3 | 219 | 133 | 0 |
 
 ### Top exception types (failed tests)
 
@@ -100,8 +107,9 @@
 | `Qwen2.5-Coder-3B-Instruct` | AssertionError (199), NameError (29), ValueError (25), TypeError (22), AttributeError (13) |
 | `sft-mix-raw-q3b-s42` | AssertionError (195), TypeError (30), ValueError (30), NameError (21), AttributeError (11) |
 | `Instruct_Aligned` | AssertionError (216), TypeError (30), ValueError (29), AttributeError (15), KeyError (12) |
+| `Qwen2.5-3B-Instruct-3shot` | AssertionError (211), ValueError (34), NameError (32), TypeError (23), KeyError (19) |
 | `Qwen2.5-3B-Instruct` | AssertionError (182), NameError (49), ValueError (32), TypeError (28), KeyError (27) |
-| `Qwen2.5-3B-Instruct-3shot` | AssertionError (177), SyntaxError (78), NameError (27), ValueError (25), TypeError (16) |
+| `Qwen2.5-3B-Instruct-3shot-bm25` | AssertionError (219), NameError (33), ValueError (26), TypeError (23), KeyError (18) |
 
 ## Per-Library Performance
 
@@ -142,6 +150,13 @@
 | `Instruct_Aligned` | Scipy | 32.1% | 17/53 | 31.9 |
 | `Instruct_Aligned` | Sklearn | 35.1% | 20/57 | 31.6 |
 | `Instruct_Aligned` | Pytorch | 23.5% | 8/34 | 20.8 |
+| `Qwen2.5-3B-Instruct-3shot` | Pandas | 17.2% | 25/145 | 232.9 |
+| `Qwen2.5-3B-Instruct-3shot` | Numpy | 40.9% | 45/110 | 120.1 |
+| `Qwen2.5-3B-Instruct-3shot` | Matplotlib | 50.6% | 39/77 | 41.0 |
+| `Qwen2.5-3B-Instruct-3shot` | Tensorflow | 31.8% | 7/22 | 78.7 |
+| `Qwen2.5-3B-Instruct-3shot` | Scipy | 22.6% | 12/53 | 251.7 |
+| `Qwen2.5-3B-Instruct-3shot` | Sklearn | 15.8% | 9/57 | 191.7 |
+| `Qwen2.5-3B-Instruct-3shot` | Pytorch | 32.4% | 11/34 | 74.3 |
 | `Qwen2.5-3B-Instruct` | Pandas | 22.1% | 32/145 | 63.2 |
 | `Qwen2.5-3B-Instruct` | Numpy | 33.6% | 37/110 | 38.4 |
 | `Qwen2.5-3B-Instruct` | Matplotlib | 50.6% | 39/77 | 38.3 |
@@ -149,13 +164,13 @@
 | `Qwen2.5-3B-Instruct` | Scipy | 24.5% | 13/53 | 69.0 |
 | `Qwen2.5-3B-Instruct` | Sklearn | 15.8% | 9/57 | 57.1 |
 | `Qwen2.5-3B-Instruct` | Pytorch | 26.5% | 9/34 | 37.9 |
-| `Qwen2.5-3B-Instruct-3shot` | Pandas | 16.6% | 24/145 | 174.9 |
-| `Qwen2.5-3B-Instruct-3shot` | Numpy | 40.9% | 45/110 | 109.4 |
-| `Qwen2.5-3B-Instruct-3shot` | Matplotlib | 50.6% | 39/77 | 41.0 |
-| `Qwen2.5-3B-Instruct-3shot` | Tensorflow | 31.8% | 7/22 | 69.1 |
-| `Qwen2.5-3B-Instruct-3shot` | Scipy | 20.8% | 11/53 | 172.7 |
-| `Qwen2.5-3B-Instruct-3shot` | Sklearn | 14.0% | 8/57 | 144.1 |
-| `Qwen2.5-3B-Instruct-3shot` | Pytorch | 32.4% | 11/34 | 62.4 |
+| `Qwen2.5-3B-Instruct-3shot-bm25` | Pandas | 14.5% | 21/145 | 280.3 |
+| `Qwen2.5-3B-Instruct-3shot-bm25` | Numpy | 24.6% | 27/110 | 165.4 |
+| `Qwen2.5-3B-Instruct-3shot-bm25` | Matplotlib | 62.3% | 48/77 | 35.0 |
+| `Qwen2.5-3B-Instruct-3shot-bm25` | Tensorflow | 31.8% | 7/22 | 105.1 |
+| `Qwen2.5-3B-Instruct-3shot-bm25` | Scipy | 20.8% | 11/53 | 269.5 |
+| `Qwen2.5-3B-Instruct-3shot-bm25` | Sklearn | 24.6% | 14/57 | 191.1 |
+| `Qwen2.5-3B-Instruct-3shot-bm25` | Pytorch | 44.1% | 15/34 | 75.8 |
 
 ## Evaluation Methodology
 - **Evaluation Split**: family-grouped folds of `xlangai/DS-1000` (`splits/ds1000_grouped_2fold.json`); no `(library, perturbation_origin_id)` family appears in both train and eval. DS-1000 is used for in-domain adaptation, not as an unseen benchmark.
@@ -166,4 +181,4 @@
 - **Execution Testing**: Code verified against original DS-1000 test cases with strict assertion checks, each problem in its own process and temp working dir (run in parallel, CPU cores - 1 workers), using a Python 3.10 interpreter pinned to the official DS-1000 library versions (pandas 1.5.3, numpy 1.26.4, ...; see `requirements-exec.txt`). Interpreter and library versions are recorded in each result JSON (`metadata.exec_env`).
 - **Harness validation**: the unmodified DS-1000 reference solutions run through the same extract/fit/execute path as model outputs: **1000/1000 pass** (checked 2026-11-18; `scripts/check_references.py`), so the harness itself caps no model's score.
 
-*Report generated automatically on 2026-11-25 09:41:17.*
+*Report generated automatically on 2026-11-25 13:58:55.*
