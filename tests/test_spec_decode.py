@@ -1,0 +1,188 @@
+"""P6.1: speculative-decoding loop, metrics and record schema (CPU, fakes only)."""
+import itertools
+
+import pytest
+
+from modelquant import spec_decode as sd
+
+VOCAB = 11
+
+
+def _truth(prefix: list[int]) -> int:
+    """Deterministic 'target' next-token rule depending on the whole prefix."""
+    return (sum(prefix) * 7 + len(prefix) * 3) % VOCAB
+
+
+class FakeLM:
+    """StepModel over a deterministic rule; `noise` makes it disagree with the truth on some positions."""
+
+    def __init__(self, noise=0, stop=None):
+        self.ctx, self.length, self.noise, self.passes, self.fed = [], 0, noise, 0, 0
+
+    def reset(self):
+        self.ctx, self.length = [], 0
+
+    def extend(self, tokens):
+        self.passes += 1; self.fed += len(tokens)
+        out = []
+        for t in tokens:
+            self.ctx.append(t)
+            nxt = _truth(self.ctx)
+            if self.noise and len(self.ctx) % self.noise == 0:
+                nxt = (nxt + 1) % VOCAB
+            out.append(nxt)
+        self.length = len(self.ctx)
+        return out
+
+    def truncate(self, length):
+        self.ctx = self.ctx[:length]; self.length = length
+
+
+PROMPT = [1, 2, 3, 4]
+
+
+@pytest.mark.parametrize("noise", [0, 2, 5])
+@pytest.mark.parametrize("k", [1, 3, 6])
+@pytest.mark.parametrize("stop", [set(), {0}, {5, 9}])
+def test_lossless_vs_plain(noise, k, stop):
+    ref = sd.plain_greedy(FakeLM(), PROMPT, stop, 40)
+    res = sd.speculative_greedy(FakeLM(), sd.ModelProposer(FakeLM(noise=noise)), PROMPT, k, stop, 40)
+    assert res["tokens"] == ref["tokens"] and res["stop_reason"] == ref["stop_reason"]
+    assert res["accepted"] <= res["proposed"]
+    assert res["target_passes"] <= ref["target_passes"]
+
+
+def test_perfect_draft_alpha_one_and_pass_count():
+    res = sd.speculative_greedy(FakeLM(), sd.ModelProposer(FakeLM()), PROMPT, 4, set(), 21)
+    assert res["accepted"] == res["proposed"] and len(res["tokens"]) == 21
+    # 1 prefill token + ceil(20 / 5) verification passes
+    assert res["target_passes"] == 1 + 4
+
+
+def test_bad_draft_still_correct_and_alpha_low():
+    ref = sd.plain_greedy(FakeLM(), PROMPT, set(), 30)
+    res = sd.speculative_greedy(FakeLM(), sd.ModelProposer(FakeLM(noise=1)), PROMPT, 4, set(), 30)
+    assert res["tokens"] == ref["tokens"] and res["accepted"] == 0 and res["target_passes"] == 30
+
+
+def test_max_new_tokens_respected_exactly():
+    for m in (1, 2, 3, 7):
+        res = sd.speculative_greedy(FakeLM(), sd.ModelProposer(FakeLM()), PROMPT, 4, set(), m)
+        assert len(res["tokens"]) == m and res["stop_reason"] == "MAX_TOKENS"
+
+
+def test_stop_token_excluded_and_eos_reason():
+    ref = sd.plain_greedy(FakeLM(), PROMPT, {5}, 100)
+    res = sd.speculative_greedy(FakeLM(), sd.ModelProposer(FakeLM()), PROMPT, 5, {5}, 100)
+    assert res["tokens"] == ref["tokens"] and 5 not in res["tokens"] and res["stop_reason"] == "EOS_TOKEN"
+
+
+def test_prompt_lookup_function():
+    seq = [9, 1, 2, 3, 7, 7, 1, 2, 3]
+    assert sd.prompt_lookup(seq, 2) == [7, 7]
+    assert sd.prompt_lookup([1, 2, 3], 3) == []
+    assert sd.prompt_lookup(seq, 2, max_ngram=1) == [7, 7]
+
+
+def test_prompt_lookup_proposer_lossless_and_copies():
+    # a "target" that copies the prompt cyclically: lookup should accept nearly everything
+    prompt = [1, 2, 3, 4, 5, 1, 2, 3]
+
+    class Cyc(FakeLM):
+        def extend(self, tokens):
+            out = []
+            for t in tokens:
+                self.ctx.append(t)
+                out.append(self.ctx[-5] if len(self.ctx) >= 5 else 0)
+            self.length = len(self.ctx)
+            return out
+
+    ref = sd.plain_greedy(Cyc(), prompt, set(), 20)
+    res = sd.speculative_greedy(Cyc(), sd.PromptLookupProposer(), prompt, 4, set(), 20)
+    assert res["tokens"] == ref["tokens"] and res["draft_passes"] == 0 and res["accepted"] > 0
+
+
+def test_k_validation():
+    with pytest.raises(ValueError):
+        sd.speculative_greedy(FakeLM(), sd.ModelProposer(FakeLM()), PROMPT, 0, set(), 5)
+
+
+def test_expected_tokens_formula():
+    assert sd.expected_tokens_per_pass(0.0, 4) == 1.0
+    assert sd.expected_tokens_per_pass(1.0, 4) == 5.0
+    assert sd.expected_tokens_per_pass(0.5, 1) == pytest.approx(1.5)
+
+
+def test_select_subset_matches_latency_rule():
+    import random
+    idx = list(range(100, 200))
+    assert sd.select_subset(idx, 10) == sorted(random.Random(0).sample(idx, 10))
+    assert sd.select_subset(idx, 1000) == idx
+
+
+def _tasks(n=6, k=4, bad=()):
+    ticks = itertools.count()
+    clk = lambda: next(ticks) * 0.1  # noqa: E731
+    tasks, plains = [], []
+    for i in range(n):
+        ref = sd.plain_greedy(FakeLM(), PROMPT, set(), 12, clock=clk)
+        res = sd.speculative_greedy(FakeLM(), sd.ModelProposer(FakeLM(noise=3)), PROMPT, k, set(), 12, clock=clk)
+        meta = {"dataset_index": i, "problem_id": i, "library": "Numpy", "in_latency_subset": True}
+        plains.append(sd.problem_record(ref, meta, 4, 1.0, None))
+        r = res if i not in bad else {**res, "tokens": res["tokens"][:-1] + [99]}
+        tasks.append(sd.problem_record(r, meta, 4, 1.0, ref["tokens"]))
+    return tasks, plains
+
+
+def test_record_summary_and_validation():
+    tasks, plains = _tasks(bad={2})
+    rec = sd.build_record({"k": 4}, tasks, 4, plains)
+    sd.validate_record(rec)
+    s = rec["summary"]
+    assert s["spec"]["lossless_checked"] == 6 and s["spec"]["lossless_mismatches"] == 1
+    assert tasks[2]["first_mismatch"] == 11
+    assert 0 < s["spec"]["alpha"] < 1 and s["spec"]["alpha_ci95"][0] <= s["spec"]["alpha"] <= s["spec"]["alpha_ci95"][1]
+    assert s["plain"]["alpha"] is None and s["speedup"]["n_pairs"] == 6
+    assert s["spec"]["tokens_per_target_pass"] > 1.0
+    assert rec["metadata"]["mode"] == "spec_decode"
+
+
+def test_validate_rejects_bad():
+    tasks, _ = _tasks(2)
+    with pytest.raises(ValueError):
+        sd.validate_record({"metadata": {}})
+    tasks[0]["accepted"] = tasks[0]["proposed"] + 1
+    with pytest.raises(ValueError):
+        sd.validate_record(sd.build_record({}, tasks, 4))
+
+
+def test_bootstrap_ci_degenerate():
+    assert sd.bootstrap_ci([0.5] * 10) == (0.5, 0.5)
+    assert sd.bootstrap_ci([])[0] != sd.bootstrap_ci([])[0]  # nan
+
+
+def test_hf_step_model_matches_full_forward_tiny_random():
+    torch = pytest.importorskip("torch")
+    tr = pytest.importorskip("transformers")
+    try:
+        tr.Qwen2ForCausalLM  # noqa: B018  (fails in envs where torch/transformers versions mismatch)
+    except Exception as e:
+        pytest.skip(f"transformers Qwen2 not importable here: {type(e).__name__}")
+    cfg = tr.Qwen2Config(vocab_size=64, hidden_size=32, intermediate_size=64, num_hidden_layers=2,
+                         num_attention_heads=4, num_key_value_heads=2, max_position_embeddings=128)
+    torch.manual_seed(0)
+    tgt = tr.Qwen2ForCausalLM(cfg).eval()
+    torch.manual_seed(1)
+    dr = tr.Qwen2ForCausalLM(cfg).eval()
+    prompt = [3, 5, 7, 11, 13]
+    ref = sd.plain_greedy(sd.HFStepModel(tgt, "cpu"), prompt, set(), 24)
+    # reference without any cache machinery
+    ids = list(prompt)
+    for _ in range(24):
+        with torch.no_grad():
+            ids.append(int(tgt(input_ids=torch.tensor([ids])).logits[0, -1].argmax()))
+    assert ref["tokens"] == ids[len(prompt):]
+    for proposer in (sd.ModelProposer(sd.HFStepModel(dr, "cpu")), sd.ModelProposer(sd.HFStepModel(tgt, "cpu"))):
+        res = sd.speculative_greedy(sd.HFStepModel(tgt, "cpu"), proposer, prompt, 4, set(), 24)
+        assert res["tokens"] == ref["tokens"]
+    assert res["accepted"] == res["proposed"]  # draft == target

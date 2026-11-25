@@ -1,0 +1,319 @@
+"""P6.1: greedy speculative decoding with explicit acceptance accounting.
+
+Pure Python at import time (no torch), so the loop, metrics and JSON schema are unit-tested on CPU with fakes.
+`HFStepModel` (torch, imported lazily) wraps a HF causal LM + DynamicCache behind the small `StepModel` interface.
+
+Algorithm (greedy, lossless up to numerics): the draft proposes up to k tokens, the target scores
+[last_token, d1..dk] in ONE forward pass, the longest prefix with d_i == target greedy is accepted, plus one token
+of the target's own (the correction or, if all k matched, the bonus token). Output == plain greedy of the target.
+
+Accounting per problem: `proposed` = draft tokens offered, `accepted` = those the target kept (the bonus/
+correction token is not counted as accepted), `target_passes` = target forward passes including the prefill
+(which also yields the first token), `draft_passes` likewise. alpha = accepted / proposed;
+tokens per target pass = tokens / target_passes.
+"""
+from __future__ import annotations
+
+import time
+from typing import Callable, Protocol
+
+import numpy as np
+
+SCHEMA_VERSION = 1
+SUBSET_SEED = 0  # same seed/rule as eval_ds1000.latency_subset (LATENCY_SEED), so the 50 problems are identical
+
+
+# --------------------------------------------------------------------------- interfaces
+
+class StepModel(Protocol):
+    """Greedy next-token model with a KV cache of `length` tokens."""
+    length: int
+
+    def reset(self) -> None: ...
+
+    def extend(self, tokens: list[int]) -> list[int]:
+        """Feed `tokens` after the cached ones; return the greedy next token after EACH fed position."""
+
+    def truncate(self, length: int) -> None:
+        """Drop cache entries beyond `length` tokens."""
+
+
+class Proposer(Protocol):
+    def reset(self) -> None: ...
+
+    def propose(self, seq: list[int], k: int) -> tuple[list[int], int]:
+        """Up to k draft tokens continuing `seq`. Returns (tokens, draft_forward_passes_used)."""
+
+    def rollback(self, keep: int) -> None:
+        """The verified sequence now has `keep` tokens that are valid (drop draft state beyond it)."""
+
+
+# --------------------------------------------------------------------------- proposers
+
+class ModelProposer:
+    """Draft = a small model with its own KV cache. Feeds whatever part of `seq` it has not yet consumed."""
+
+    def __init__(self, model: StepModel):
+        self.model = model
+
+    def reset(self) -> None:
+        self.model.reset()
+
+    def propose(self, seq, k):
+        out, passes = [], 0
+        cur = list(seq)
+        for _ in range(k):
+            pending = cur[self.model.length:]
+            nxt = self.model.extend(pending)[-1]
+            passes += 1
+            out.append(nxt)
+            cur.append(nxt)
+        return out, passes
+
+    def rollback(self, keep):
+        if self.model.length > keep:
+            self.model.truncate(keep)
+
+
+class PromptLookupProposer:
+    """Draft = copy the continuation of the latest earlier occurrence of the current n-gram suffix (no model)."""
+
+    def __init__(self, max_ngram: int = 3, min_ngram: int = 1):
+        self.max_ngram, self.min_ngram = max_ngram, min_ngram
+
+    def reset(self) -> None:
+        pass
+
+    def rollback(self, keep):
+        pass
+
+    def propose(self, seq, k):
+        return prompt_lookup(seq, k, self.max_ngram, self.min_ngram), 0
+
+
+def prompt_lookup(seq: list[int], k: int, max_ngram: int = 3, min_ngram: int = 1) -> list[int]:
+    """Longest-suffix-first n-gram match: find the most recent earlier occurrence of seq[-n:] and return up to k
+    tokens that followed it. Empty list if nothing matches."""
+    L = len(seq)
+    for n in range(min(max_ngram, L - 1), min_ngram - 1, -1):
+        suffix = seq[L - n:]
+        for start in range(L - n - 1, -1, -1):  # most recent first, excluding the suffix itself
+            if seq[start:start + n] == suffix:
+                cont = seq[start + n:start + n + k]
+                if cont:
+                    return cont
+    return []
+
+
+# --------------------------------------------------------------------------- decoding loops
+
+def _trim_at_stop(tokens: list[int], stop_ids: set[int], max_new: int) -> tuple[list[int], str]:
+    """Cut at the first stop token (not included) or at max_new."""
+    for i, t in enumerate(tokens):
+        if t in stop_ids:
+            return tokens[:i][:max_new], ("MAX_TOKENS" if i >= max_new else "EOS_TOKEN")
+    return tokens[:max_new], "MAX_TOKENS" if len(tokens) >= max_new else "EOS_TOKEN"
+
+
+def plain_greedy(target: StepModel, prompt: list[int], stop_ids: set[int], max_new: int,
+                 clock: Callable[[], float] = time.perf_counter, sync: Callable[[], None] = lambda: None) -> dict:
+    """Reference greedy loop with the same cache machinery (one target pass per token)."""
+    target.reset()
+    sync(); t0 = clock()
+    nxt = target.extend(prompt)[-1]
+    sync(); ttft = clock() - t0
+    out, passes = [nxt], 1
+    while out[-1] not in stop_ids and len(out) < max_new:
+        out.append(target.extend([out[-1]])[-1])
+        passes += 1
+    sync(); total = clock() - t0
+    toks, reason = _trim_at_stop(out, stop_ids, max_new)
+    return {"tokens": toks, "stop_reason": reason, "proposed": 0, "accepted": 0, "target_passes": passes,
+            "draft_passes": 0, "ttft": ttft, "total": total}
+
+
+def speculative_greedy(target: StepModel, proposer: Proposer, prompt: list[int], k: int, stop_ids: set[int],
+                       max_new: int, clock: Callable[[], float] = time.perf_counter,
+                       sync: Callable[[], None] = lambda: None) -> dict:
+    """Greedy speculative decoding. Returns the same record as `plain_greedy` with acceptance counts filled in."""
+    if k < 1:
+        raise ValueError("k must be >= 1")
+    target.reset(); proposer.reset()
+    sync(); t0 = clock()
+    first = target.extend(prompt)[-1]                      # prefill: yields the first token
+    sync(); ttft = clock() - t0
+    seq = list(prompt) + [first]                           # last element not yet in the target cache
+    n_prompt = len(prompt)
+    proposed = accepted = draft_passes = 0
+    target_passes = 1
+    while (seq[-1] not in stop_ids) and len(seq) - n_prompt < max_new:
+        room = max_new - (len(seq) - n_prompt)             # tokens still allowed, bonus included
+        draft, dp = proposer.propose(seq, min(k, room - 1)) if room > 1 else ([], 0)
+        draft_passes += dp
+        base = target.length                               # cache covers seq[:base]; seq[base:] == [last]
+        preds = target.extend(seq[base:] + draft)          # one verification pass
+        target_passes += 1
+        m = 0
+        while m < len(draft) and draft[m] == preds[len(seq) - base - 1 + m]:
+            m += 1
+        new = draft[:m] + [preds[len(seq) - base - 1 + m]]
+        proposed += len(draft); accepted += m
+        target.truncate(len(seq) + m)                      # keep cache for seq + accepted drafts
+        seq.extend(new)
+        proposer.rollback(len(seq) - 1)
+        # a stop token inside `new` ends the loop on the next check only if it is last; scan explicitly
+        for j, t in enumerate(new):
+            if t in stop_ids:
+                seq = seq[:len(seq) - len(new) + j + 1]
+                break
+    sync(); total = clock() - t0
+    toks, reason = _trim_at_stop(seq[n_prompt:], stop_ids, max_new)
+    return {"tokens": toks, "stop_reason": reason, "proposed": proposed, "accepted": accepted,
+            "target_passes": target_passes, "draft_passes": draft_passes, "ttft": ttft, "total": total}
+
+
+# --------------------------------------------------------------------------- metrics
+
+def expected_tokens_per_pass(alpha: float, k: int) -> float:
+    """(1 - alpha^(k+1)) / (1 - alpha), the i.i.d.-acceptance model from the Phase 6 background."""
+    if alpha >= 1.0:
+        return float(k + 1)
+    return (1.0 - alpha ** (k + 1)) / (1.0 - alpha)
+
+
+def problem_record(res: dict, meta: dict, prompt_tokens: int, peak_vram_mb: float, reference: list[int] | None) -> dict:
+    n = len(res["tokens"])
+    gen_time = max(res["total"] - res["ttft"], 1e-9)
+    rec = {**meta, "prompt_tokens": prompt_tokens, "generated_tokens": n, "stop_reason": res["stop_reason"],
+           "proposed": res["proposed"], "accepted": res["accepted"], "target_passes": res["target_passes"],
+           "draft_passes": res["draft_passes"],
+           "alpha": (res["accepted"] / res["proposed"]) if res["proposed"] else None,
+           "tokens_per_target_pass": n / res["target_passes"] if res["target_passes"] else None,
+           "ttft": round(res["ttft"], 4), "total": round(res["total"], 4),
+           "tps": round((n - 1) / gen_time, 2) if n > 1 else 0.0, "peak_vram_mb": round(peak_vram_mb, 1)}
+    if reference is not None:
+        rec["matches_plain_greedy"] = res["tokens"] == reference
+        if not rec["matches_plain_greedy"]:
+            rec["first_mismatch"] = first_mismatch(res["tokens"], reference)
+    return rec
+
+
+def first_mismatch(a: list[int], b: list[int]) -> int:
+    for i, (x, y) in enumerate(zip(a, b)):
+        if x != y:
+            return i
+    return min(len(a), len(b))
+
+
+def bootstrap_ci(values: list[float], stat: Callable = np.mean, n_boot: int = 2000, seed: int = 0) -> tuple[float, float]:
+    """95% percentile bootstrap CI of `stat` over problems."""
+    v = np.asarray(values, dtype=float)
+    if len(v) == 0:
+        return (float("nan"), float("nan"))
+    rng = np.random.default_rng(seed)
+    stats = [stat(v[rng.integers(0, len(v), len(v))]) for _ in range(n_boot)]
+    return float(np.percentile(stats, 2.5)), float(np.percentile(stats, 97.5))
+
+
+def _pct(vals, q):
+    return round(float(np.percentile(vals, q)), 4) if len(vals) else None
+
+
+def summarize(tasks: list[dict], k: int) -> dict:
+    """Aggregate: micro alpha (sum accepted / sum proposed) with a bootstrap CI over problems, tokens per target
+    pass, latency percentiles, mismatch count. Works for plain runs too (alpha None)."""
+    prop = sum(t["proposed"] for t in tasks); acc = sum(t["accepted"] for t in tasks)
+    toks = sum(t["generated_tokens"] for t in tasks); passes = sum(t["target_passes"] for t in tasks)
+    totals = [t["total"] for t in tasks]; ttfts = [t["ttft"] for t in tasks]
+    tps = [t["tps"] for t in tasks if t["tps"] > 0]
+    out = {"n_problems": len(tasks), "proposed": prop, "accepted": acc,
+           "alpha": (acc / prop) if prop else None, "tokens_per_target_pass": (toks / passes) if passes else None,
+           "avg_generated_tokens": round(toks / len(tasks), 1) if tasks else 0.0,
+           "ttft_p50_sec": _pct(ttfts, 50), "latency_p50_sec": _pct(totals, 50), "latency_p95_sec": _pct(totals, 95),
+           "latency_mean_sec": round(float(np.mean(totals)), 4) if totals else None,
+           "decode_tps_p50": _pct(tps, 50), "decode_tps_mean": round(float(np.mean(tps)), 2) if tps else None,
+           "peak_vram_mb": max((t["peak_vram_mb"] for t in tasks), default=0.0)}
+    if prop:
+        a_ci = [t for t in tasks if t["proposed"]]
+        out["alpha_ci95"] = bootstrap_ci([t["accepted"] / t["proposed"] for t in a_ci])
+        out["expected_tokens_per_pass_iid"] = round(expected_tokens_per_pass(out["alpha"], k), 3)
+    if any("matches_plain_greedy" in t for t in tasks):
+        checked = [t for t in tasks if "matches_plain_greedy" in t]
+        out["lossless_checked"] = len(checked)
+        out["lossless_mismatches"] = sum(1 for t in checked if not t["matches_plain_greedy"])
+    return out
+
+
+def speedup(spec_tasks: list[dict], plain_tasks: list[dict], seed: int = 0, n_boot: int = 2000) -> dict:
+    """Paired (by dataset_index) speed-up of spec vs plain: ratio of mean end-to-end latency and of mean
+    decode tok/s, with a paired bootstrap CI over problems. Only problems present in both are used."""
+    p = {t["dataset_index"]: t for t in plain_tasks}
+    pairs = [(s, p[s["dataset_index"]]) for s in spec_tasks if s["dataset_index"] in p]
+    if not pairs:
+        return {}
+    ps = np.array([q["total"] for _, q in pairs]); ss = np.array([s["total"] for s, _ in pairs])
+    rng = np.random.default_rng(seed)
+    ratios = []
+    for _ in range(n_boot):
+        i = rng.integers(0, len(pairs), len(pairs))
+        ratios.append(ps[i].mean() / ss[i].mean())
+    return {"n_pairs": len(pairs), "latency_speedup": round(float(ps.mean() / ss.mean()), 4),
+            "latency_speedup_ci95": [round(float(np.percentile(ratios, 2.5)), 4), round(float(np.percentile(ratios, 97.5)), 4)]}
+
+
+def select_subset(fold_idx: list[int], n_problems: int, seed: int = SUBSET_SEED) -> list[int]:
+    """Same rule as `eval_ds1000.latency_subset` (seeded sample from the fold, sorted)."""
+    import random
+    return sorted(random.Random(seed).sample(fold_idx, min(n_problems, len(fold_idx))))
+
+
+REQUIRED_RECORD_KEYS = ("schema_version", "metadata", "summary", "tasks")
+
+
+def build_record(metadata: dict, tasks: list[dict], k: int, plain_tasks: list[dict] | None = None) -> dict:
+    """Result JSON. `metadata` should already hold provenance, draft/target names, k, mode, subset, precision."""
+    summary = {"spec": summarize(tasks, k)}
+    if plain_tasks:
+        summary["plain"] = summarize(plain_tasks, k)
+        summary["speedup"] = speedup(tasks, plain_tasks)
+    return {"schema_version": SCHEMA_VERSION, "metadata": {"mode": "spec_decode", **metadata}, "summary": summary,
+            "tasks": tasks}
+
+
+def validate_record(rec: dict) -> None:
+    missing = [k for k in REQUIRED_RECORD_KEYS if k not in rec]
+    if missing:
+        raise ValueError(f"spec-decode record missing keys: {missing}")
+    for t in rec["tasks"]:
+        for key in ("dataset_index", "proposed", "accepted", "target_passes", "generated_tokens", "ttft", "total"):
+            if key not in t:
+                raise ValueError(f"task record missing {key}")
+        if t["accepted"] > t["proposed"]:
+            raise ValueError("accepted > proposed")
+
+
+# --------------------------------------------------------------------------- HF wrapper (torch, lazy)
+
+class HFStepModel:
+    """StepModel over a HF causal LM with a DynamicCache. Greedy argmax on the last-dim logits."""
+
+    def __init__(self, model, device="cuda"):
+        self.model, self.device, self.cache, self.length = model, device, None, 0
+
+    def reset(self):
+        from transformers import DynamicCache
+        self.cache, self.length = DynamicCache(), 0
+
+    def extend(self, tokens):
+        import torch
+        ids = torch.tensor([tokens], device=self.device)
+        pos = torch.arange(self.length, self.length + len(tokens), device=self.device).unsqueeze(0)
+        with torch.no_grad():
+            out = self.model(input_ids=ids, past_key_values=self.cache, position_ids=pos, use_cache=True)
+        self.cache = out.past_key_values
+        self.length += len(tokens)
+        return out.logits[0].argmax(-1).tolist()
+
+    def truncate(self, length):
+        self.cache.crop(length)
+        self.length = length
