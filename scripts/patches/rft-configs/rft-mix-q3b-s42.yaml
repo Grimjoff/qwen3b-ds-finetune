@@ -1,0 +1,17 @@
+# R4 (TASKS.md Retrain schedule, P2.4 / Gate C): rejection-sampling fine-tune on <base>'s own passing samples.
+# STAGED, not active: needs the `rft` data source from scripts/patches/p2.4-rft-source.patch (see TASKS.md P2.4 handoff).
+# After applying the patch, move this file to configs/ (the patch does it) and keep ONLY the <base> = Gate B winner.
+# Same recipe as the Gate B SFT run (sft-mix-<style>-q3b-s42): DS-1000 rows are replaced by RFT rows (390 = same step count),
+# the generic mix, LoRA, lr, epochs, seed, validation subset (eval_loss on references) stay identical.
+# Set data.target_style to the Gate A <style> (--set data.target_style=inline); it must equal the --target_style of rft_build.py.
+# Samples: python scripts/rft_sample.py --model unsloth/Qwen2.5-3B-Instruct --tag q3b-k8-s42  ->  rft_score.py  ->  rft_build.py
+run_name: rft-mix-q3b-s42
+base_model: unsloth/Qwen2.5-3B-Instruct
+seed: 42
+data:
+  sources: [rft, generic_curated]
+  fold: A
+  rft_path: rft_data/q3b-k8-s42/rft_train.jsonl
+  generic_system_prompt: legacy
+  target_style: raw   # <style>: set to the Gate A winner
+  validation: true

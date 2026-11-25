@@ -32,3 +32,4 @@ adapters/
 runs/*/checkpoints/
 .pytest_cache/
 conversation.txt
+rft_data/
