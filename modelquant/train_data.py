@@ -6,6 +6,7 @@ A run config (YAML, see `configs/`) lists `data.sources`; each source contribute
   prompt is `data.generic_system_prompt`: `legacy` (what `train_aligned.py` used, kept for reproduction),
   `ds1000` (the DS-1000 `SYSTEM_PROMPT`) or `none`.
 - `generic_raw`: `processed_ml_dataset` rows unchanged (what `train_baseline.py` used).
+- `rft` (P2.4): passing self-sampled solutions from `data.rft_path` (`scripts/rft_build.py`); replaces `ds1000` in R4.
 Everything is shuffled with the run seed.
 """
 import ast
@@ -13,10 +14,12 @@ import random
 import re
 import textwrap
 
+from modelquant.data_options import apply_options
+
 LEGACY_GENERIC_SYSTEM = ("You are an expert Python data science assistant. "
                          "Output only executable Python code.")
 KEYWORDS = ["pandas", "pd.", "numpy", "np.", "sklearn", "scikit-learn"]
-SOURCES = ("ds1000", "generic_curated", "generic_raw")
+SOURCES = ("ds1000", "generic_curated", "generic_raw", "rft")
 GENERIC_SYSTEM_VARIANTS = ("legacy", "ds1000", "none")
 _PROSE_PREFIXES = ("here is", "here's", "sure", "certainly", "in this code", "this code",
                    "hope this", "explanation:", "note:", "output:")
@@ -88,6 +91,7 @@ def build_texts(data_cfg: dict, seed: int) -> tuple[list[str], dict[str, int]]:
         counts["generic_dropped_contaminated"] = len(bad)
     dropped = counts.pop("generic_dropped_contaminated", None)
     for src in sources:
+        libs = None   # library per row, only for sources derived from DS-1000
         if src == "ds1000":
             from datasets import load_dataset
             from modelquant.ds1000_common import build_ds1000_example
@@ -95,11 +99,20 @@ def build_texts(data_cfg: dict, seed: int) -> tuple[list[str], dict[str, int]]:
             ds = load_dataset("xlangai/DS-1000", split="test").select(
                 train_indices(data_cfg.get("fold", "A"), data_cfg.get("validation", False)))
             part = [build_ds1000_example(r, data_cfg.get("target_style", "raw")) for r in ds]
+            libs = [r["metadata"]["library"] for r in ds]
+        elif src == "rft":
+            from modelquant.rft import rft_texts
+            from modelquant.splits import train_indices
+            from modelquant.rft import read_jsonl
+            part = rft_texts(data_cfg["rft_path"], train_indices(data_cfg.get("fold", "A"), data_cfg.get("validation", False)))
+            libs = [r["library"] for r in read_jsonl(data_cfg["rft_path"])]
         elif src == "generic_curated":
             part = curate_generic_texts(generic_rows, data_cfg.get("generic_system_prompt", "legacy"))
         else:
             part = list(generic_rows)
+        part, opt_stats = apply_options(part, libs, src, data_cfg, seed)   # P2.3/P2.10 row options (no-op by default)
         counts[src] = len(part)
+        counts.update({f"_{src}_{k}": v for k, v in opt_stats.items()})    # metadata, excluded from row totals
         texts += part
     if dropped is not None:
         counts["_dropped_contaminated"] = dropped   # metadata, not a source: excluded from row totals by callers

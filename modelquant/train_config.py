@@ -5,6 +5,7 @@ from pathlib import Path
 
 import yaml
 
+from modelquant.data_options import validate_options
 from modelquant.ds1000_common import TARGET_STYLES
 from modelquant.train_data import GENERIC_SYSTEM_VARIANTS, SOURCES
 
@@ -20,6 +21,10 @@ DEFAULTS = {
         "generic_system_prompt": "legacy",
         "target_style": "raw",             # P2.7: raw | inline (DS-1000 `def g` wrapper unwrapped)
         "decontaminate": True,             # P1.7: drop generic rows overlapping the eval fold (13-gram / long-line)
+        "rft_path": None,                  # P2.4: rft_train.jsonl from scripts/rft_build.py (source `rft`)
+        "repeat": {},                      # P2.3: {source: k} repeat a source's rows k times (e.g. {ds1000: 3})
+        "exclude_libraries": [],           # P2.10: drop ds1000/rft rows of these libraries (held-out arm)
+        "drop_random_like": [],            # P2.10: size-matched control, see modelquant/data_options.py
         "validation": False,               # P2.8: hold out the frozen validation subset of fold A (needs fold A)
     },
     "lora": {"r": 16, "alpha": 16, "dropout": 0.0,
@@ -57,8 +62,11 @@ def validate(cfg: dict) -> dict:
         raise ValueError(f"data.generic_system_prompt must be one of {GENERIC_SYSTEM_VARIANTS}")
     if d["target_style"] not in TARGET_STYLES:
         raise ValueError(f"data.target_style must be one of {TARGET_STYLES}")
-    if d["validation"] and (d["fold"] != "A" or "ds1000" not in d["sources"]):
-        raise ValueError("data.validation needs fold A and the ds1000 source")
+    if "rft" in d["sources"] and not d["rft_path"]:
+        raise ValueError("source `rft` needs data.rft_path")
+    if d["validation"] and (d["fold"] != "A" or not {"ds1000", "rft"} & set(d["sources"])):
+        raise ValueError("data.validation needs fold A and the ds1000 or rft source")
+    validate_options(d)
     if not cfg["train"]["response_only"]:
         raise ValueError("train.response_only=false is not supported: P2.2 always trains on responses only")
     return cfg
