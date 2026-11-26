@@ -1,0 +1,6 @@
+{
+  "checked": 8,
+  "supervised_tokens": 1611,
+  "total_tokens": 2340,
+  "example_supervised_text": "# Import libraries\nimport numpy as np\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.metrics import accuracy_score\n\n# Load the data\nX = np.loadtxt('data.csv', delimiter=', ',skiprows=1, usecols=[0,1])\ny = np.loadtxt('data.csv', delimiter=', ', skiprows=1, usecols=[2], dtype=str)\n\n# Split the data into train and test sets\nX_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.20, random_state=5)\n\n# Create and train the model\nmodel = LogisticRegression().fit(X_train, y_train)\n\n# Make predictions\ny_pred = model.predict(X_test)\n\n# Calculate accuracy\naccuracy = accuracy_score(y_pred, y_test)\nprint('Model accuracy:', accuracy)<|im_end|>"
+}

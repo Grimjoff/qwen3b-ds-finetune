@@ -1,0 +1,24 @@
+{
+  "git_commit": "d6a00b6db664c72f93573515784b84ba6f5dd96d+dirty",
+  "data_counts": {
+    "ds1000": 390,
+    "generic_curated": 737,
+    "_dropped_contaminated": 6
+  },
+  "total_rows": 1127,
+  "validation_rows": 112,
+  "versions": {
+    "torch": "2.6.0+cu124",
+    "transformers": "5.17.0",
+    "trl": "1.15.0",
+    "peft": "0.21.2",
+    "unsloth": "2026.11.4",
+    "unsloth_zoo": "2026.11.4",
+    "bitsandbytes": "0.50.2",
+    "accelerate": "1.15.0",
+    "datasets": "4.8.5",
+    "torchao": "0.18.0",
+    "numpy": "2.4.6",
+    "evalplus": "0.3.1"
+  }
+}

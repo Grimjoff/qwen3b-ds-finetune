@@ -1,0 +1,4405 @@
+{
+  "model": "models\\sft-mix-inline-c3b-s2",
+  "tag": "sft-mix-inline-c3b-s2",
+  "precision": "16bit",
+  "max_new_tokens": 768,
+  "harness_version": "general-2026-11-19",
+  "timestamp": "2026-11-26T13:29:49",
+  "datasets": {
+    "humaneval": {
+      "n": 164,
+      "truncated": 0
+    },
+    "mbpp": {
+      "n": 378,
+      "truncated": 1
+    }
+  },
+  "provenance": {
+    "git_commit": "d6a00b6db664c72f93573515784b84ba6f5dd96d+dirty",
+    "python": "3.11.4",
+    "lib_versions": {
+      "torch": "2.6.0+cu124",
+      "transformers": "5.17.0",
+      "trl": "1.15.0",
+      "peft": "0.21.2",
+      "unsloth": "2026.11.4",
+      "unsloth_zoo": "2026.11.4",
+      "bitsandbytes": "0.50.2",
+      "accelerate": "1.15.0",
+      "datasets": "4.8.5",
+      "torchao": "0.18.0",
+      "numpy": "2.4.6",
+      "evalplus": "0.3.1"
+    }
+  },
+  "generation_seconds": 2329.2,
+  "results": {
+    "humaneval": {
+      "n": 164,
+      "base_pass": 129,
+      "plus_pass": 120,
+      "tasks": {
+        "HumanEval/1": [
+          false,
+          false
+        ],
+        "HumanEval/3": [
+          true,
+          true
+        ],
+        "HumanEval/6": [
+          true,
+          true
+        ],
+        "HumanEval/5": [
+          true,
+          true
+        ],
+        "HumanEval/7": [
+          true,
+          true
+        ],
+        "HumanEval/2": [
+          true,
+          true
+        ],
+        "HumanEval/4": [
+          true,
+          true
+        ],
+        "HumanEval/0": [
+          true,
+          true
+        ],
+        "HumanEval/8": [
+          false,
+          false
+        ],
+        "HumanEval/11": [
+          true,
+          true
+        ],
+        "HumanEval/9": [
+          true,
+          true
+        ],
+        "HumanEval/12": [
+          true,
+          true
+        ],
+        "HumanEval/10": [
+          true,
+          true
+        ],
+        "HumanEval/13": [
+          true,
+          true
+        ],
+        "HumanEval/14": [
+          true,
+          true
+        ],
+        "HumanEval/17": [
+          true,
+          true
+        ],
+        "HumanEval/19": [
+          true,
+          true
+        ],
+        "HumanEval/22": [
+          true,
+          false
+        ],
+        "HumanEval/16": [
+          true,
+          true
+        ],
+        "HumanEval/18": [
+          true,
+          true
+        ],
+        "HumanEval/20": [
+          true,
+          true
+        ],
+        "HumanEval/21": [
+          true,
+          true
+        ],
+        "HumanEval/26": [
+          false,
+          false
+        ],
+        "HumanEval/23": [
+          true,
+          true
+        ],
+        "HumanEval/27": [
+          true,
+          true
+        ],
+        "HumanEval/28": [
+          true,
+          true
+        ],
+        "HumanEval/31": [
+          true,
+          true
+        ],
+        "HumanEval/29": [
+          true,
+          true
+        ],
+        "HumanEval/30": [
+          true,
+          true
+        ],
+        "HumanEval/33": [
+          true,
+          true
+        ],
+        "HumanEval/32": [
+          false,
+          false
+        ],
+        "HumanEval/34": [
+          true,
+          true
+        ],
+        "HumanEval/35": [
+          true,
+          true
+        ],
+        "HumanEval/37": [
+          false,
+          false
+        ],
+        "HumanEval/39": [
+          false,
+          false
+        ],
+        "HumanEval/40": [
+          true,
+          true
+        ],
+        "HumanEval/41": [
+          true,
+          true
+        ],
+        "HumanEval/38": [
+          true,
+          true
+        ],
+        "HumanEval/42": [
+          true,
+          true
+        ],
+        "HumanEval/43": [
+          true,
+          true
+        ],
+        "HumanEval/44": [
+          true,
+          true
+        ],
+        "HumanEval/45": [
+          true,
+          true
+        ],
+        "HumanEval/46": [
+          true,
+          true
+        ],
+        "HumanEval/47": [
+          true,
+          true
+        ],
+        "HumanEval/48": [
+          true,
+          true
+        ],
+        "HumanEval/49": [
+          true,
+          true
+        ],
+        "HumanEval/51": [
+          true,
+          true
+        ],
+        "HumanEval/52": [
+          true,
+          true
+        ],
+        "HumanEval/50": [
+          true,
+          true
+        ],
+        "HumanEval/53": [
+          true,
+          true
+        ],
+        "HumanEval/54": [
+          true,
+          true
+        ],
+        "HumanEval/56": [
+          true,
+          true
+        ],
+        "HumanEval/57": [
+          true,
+          true
+        ],
+        "HumanEval/59": [
+          true,
+          true
+        ],
+        "HumanEval/58": [
+          true,
+          true
+        ],
+        "HumanEval/60": [
+          true,
+          true
+        ],
+        "HumanEval/61": [
+          true,
+          true
+        ],
+        "HumanEval/63": [
+          true,
+          true
+        ],
+        "HumanEval/64": [
+          false,
+          false
+        ],
+        "HumanEval/65": [
+          false,
+          false
+        ],
+        "HumanEval/67": [
+          true,
+          true
+        ],
+        "HumanEval/66": [
+          true,
+          true
+        ],
+        "HumanEval/68": [
+          true,
+          true
+        ],
+        "HumanEval/69": [
+          true,
+          true
+        ],
+        "HumanEval/70": [
+          true,
+          true
+        ],
+        "HumanEval/71": [
+          true,
+          true
+        ],
+        "HumanEval/62": [
+          true,
+          true
+        ],
+        "HumanEval/74": [
+          false,
+          false
+        ],
+        "HumanEval/72": [
+          true,
+          true
+        ],
+        "HumanEval/73": [
+          true,
+          true
+        ],
+        "HumanEval/75": [
+          false,
+          false
+        ],
+        "HumanEval/76": [
+          true,
+          false
+        ],
+        "HumanEval/77": [
+          true,
+          true
+        ],
+        "HumanEval/79": [
+          true,
+          true
+        ],
+        "HumanEval/78": [
+          true,
+          true
+        ],
+        "HumanEval/80": [
+          true,
+          true
+        ],
+        "HumanEval/81": [
+          true,
+          true
+        ],
+        "HumanEval/83": [
+          false,
+          false
+        ],
+        "HumanEval/82": [
+          true,
+          true
+        ],
+        "HumanEval/86": [
+          true,
+          false
+        ],
+        "HumanEval/84": [
+          true,
+          true
+        ],
+        "HumanEval/85": [
+          true,
+          true
+        ],
+        "HumanEval/87": [
+          false,
+          false
+        ],
+        "HumanEval/88": [
+          true,
+          true
+        ],
+        "HumanEval/24": [
+          true,
+          true
+        ],
+        "HumanEval/89": [
+          true,
+          true
+        ],
+        "HumanEval/90": [
+          false,
+          false
+        ],
+        "HumanEval/91": [
+          false,
+          false
+        ],
+        "HumanEval/93": [
+          false,
+          false
+        ],
+        "HumanEval/92": [
+          true,
+          true
+        ],
+        "HumanEval/95": [
+          true,
+          true
+        ],
+        "HumanEval/97": [
+          true,
+          false
+        ],
+        "HumanEval/99": [
+          true,
+          true
+        ],
+        "HumanEval/98": [
+          true,
+          true
+        ],
+        "HumanEval/101": [
+          false,
+          false
+        ],
+        "HumanEval/102": [
+          true,
+          true
+        ],
+        "HumanEval/36": [
+          true,
+          true
+        ],
+        "HumanEval/100": [
+          true,
+          true
+        ],
+        "HumanEval/25": [
+          true,
+          false
+        ],
+        "HumanEval/104": [
+          true,
+          true
+        ],
+        "HumanEval/105": [
+          true,
+          true
+        ],
+        "HumanEval/106": [
+          true,
+          true
+        ],
+        "HumanEval/107": [
+          true,
+          true
+        ],
+        "HumanEval/108": [
+          false,
+          false
+        ],
+        "HumanEval/110": [
+          false,
+          false
+        ],
+        "HumanEval/109": [
+          true,
+          true
+        ],
+        "HumanEval/111": [
+          true,
+          true
+        ],
+        "HumanEval/112": [
+          true,
+          true
+        ],
+        "HumanEval/113": [
+          true,
+          true
+        ],
+        "HumanEval/114": [
+          true,
+          true
+        ],
+        "HumanEval/115": [
+          false,
+          false
+        ],
+        "HumanEval/116": [
+          true,
+          true
+        ],
+        "HumanEval/117": [
+          true,
+          true
+        ],
+        "HumanEval/55": [
+          true,
+          false
+        ],
+        "HumanEval/119": [
+          false,
+          false
+        ],
+        "HumanEval/120": [
+          false,
+          false
+        ],
+        "HumanEval/121": [
+          true,
+          true
+        ],
+        "HumanEval/122": [
+          true,
+          true
+        ],
+        "HumanEval/123": [
+          true,
+          true
+        ],
+        "HumanEval/124": [
+          true,
+          false
+        ],
+        "HumanEval/126": [
+          false,
+          false
+        ],
+        "HumanEval/125": [
+          true,
+          true
+        ],
+        "HumanEval/127": [
+          false,
+          false
+        ],
+        "HumanEval/129": [
+          false,
+          false
+        ],
+        "HumanEval/128": [
+          true,
+          true
+        ],
+        "HumanEval/118": [
+          true,
+          true
+        ],
+        "HumanEval/96": [
+          true,
+          true
+        ],
+        "HumanEval/103": [
+          true,
+          true
+        ],
+        "HumanEval/135": [
+          false,
+          false
+        ],
+        "HumanEval/131": [
+          true,
+          true
+        ],
+        "HumanEval/132": [
+          false,
+          false
+        ],
+        "HumanEval/134": [
+          true,
+          false
+        ],
+        "HumanEval/133": [
+          true,
+          true
+        ],
+        "HumanEval/138": [
+          true,
+          true
+        ],
+        "HumanEval/137": [
+          false,
+          false
+        ],
+        "HumanEval/136": [
+          true,
+          true
+        ],
+        "HumanEval/140": [
+          true,
+          true
+        ],
+        "HumanEval/141": [
+          false,
+          false
+        ],
+        "HumanEval/142": [
+          false,
+          false
+        ],
+        "HumanEval/143": [
+          true,
+          true
+        ],
+        "HumanEval/145": [
+          false,
+          false
+        ],
+        "HumanEval/144": [
+          false,
+          false
+        ],
+        "HumanEval/146": [
+          true,
+          true
+        ],
+        "HumanEval/148": [
+          true,
+          true
+        ],
+        "HumanEval/149": [
+          true,
+          true
+        ],
+        "HumanEval/150": [
+          true,
+          true
+        ],
+        "HumanEval/151": [
+          true,
+          true
+        ],
+        "HumanEval/152": [
+          true,
+          true
+        ],
+        "HumanEval/153": [
+          true,
+          true
+        ],
+        "HumanEval/154": [
+          true,
+          false
+        ],
+        "HumanEval/155": [
+          false,
+          false
+        ],
+        "HumanEval/156": [
+          true,
+          true
+        ],
+        "HumanEval/157": [
+          true,
+          true
+        ],
+        "HumanEval/159": [
+          true,
+          true
+        ],
+        "HumanEval/158": [
+          true,
+          true
+        ],
+        "HumanEval/160": [
+          false,
+          false
+        ],
+        "HumanEval/163": [
+          false,
+          false
+        ],
+        "HumanEval/161": [
+          true,
+          true
+        ],
+        "HumanEval/162": [
+          true,
+          true
+        ],
+        "HumanEval/130": [
+          false,
+          false
+        ],
+        "HumanEval/15": [
+          true,
+          true
+        ],
+        "HumanEval/94": [
+          true,
+          true
+        ],
+        "HumanEval/147": [
+          true,
+          true
+        ],
+        "HumanEval/139": [
+          true,
+          true
+        ]
+      }
+    },
+    "mbpp": {
+      "n": 378,
+      "base_pass": 271,
+      "plus_pass": 232,
+      "tasks": {
+        "Mbpp/8": [
+          true,
+          true
+        ],
+        "Mbpp/3": [
+          true,
+          true
+        ],
+        "Mbpp/2": [
+          true,
+          true
+        ],
+        "Mbpp/6": [
+          true,
+          false
+        ],
+        "Mbpp/11": [
+          true,
+          true
+        ],
+        "Mbpp/7": [
+          true,
+          false
+        ],
+        "Mbpp/9": [
+          false,
+          false
+        ],
+        "Mbpp/4": [
+          true,
+          true
+        ],
+        "Mbpp/16": [
+          false,
+          false
+        ],
+        "Mbpp/14": [
+          true,
+          true
+        ],
+        "Mbpp/17": [
+          true,
+          true
+        ],
+        "Mbpp/12": [
+          true,
+          true
+        ],
+        "Mbpp/18": [
+          true,
+          true
+        ],
+        "Mbpp/56": [
+          true,
+          true
+        ],
+        "Mbpp/19": [
+          true,
+          true
+        ],
+        "Mbpp/59": [
+          false,
+          false
+        ],
+        "Mbpp/57": [
+          true,
+          true
+        ],
+        "Mbpp/58": [
+          true,
+          true
+        ],
+        "Mbpp/63": [
+          false,
+          false
+        ],
+        "Mbpp/62": [
+          true,
+          true
+        ],
+        "Mbpp/64": [
+          true,
+          true
+        ],
+        "Mbpp/67": [
+          false,
+          false
+        ],
+        "Mbpp/66": [
+          true,
+          true
+        ],
+        "Mbpp/65": [
+          true,
+          true
+        ],
+        "Mbpp/69": [
+          false,
+          false
+        ],
+        "Mbpp/68": [
+          true,
+          true
+        ],
+        "Mbpp/70": [
+          true,
+          true
+        ],
+        "Mbpp/74": [
+          false,
+          false
+        ],
+        "Mbpp/71": [
+          true,
+          true
+        ],
+        "Mbpp/72": [
+          false,
+          false
+        ],
+        "Mbpp/77": [
+          true,
+          false
+        ],
+        "Mbpp/75": [
+          true,
+          true
+        ],
+        "Mbpp/79": [
+          true,
+          true
+        ],
+        "Mbpp/80": [
+          true,
+          true
+        ],
+        "Mbpp/82": [
+          true,
+          true
+        ],
+        "Mbpp/86": [
+          true,
+          true
+        ],
+        "Mbpp/85": [
+          true,
+          true
+        ],
+        "Mbpp/87": [
+          true,
+          true
+        ],
+        "Mbpp/88": [
+          true,
+          true
+        ],
+        "Mbpp/89": [
+          false,
+          false
+        ],
+        "Mbpp/90": [
+          true,
+          true
+        ],
+        "Mbpp/91": [
+          true,
+          true
+        ],
+        "Mbpp/92": [
+          true,
+          false
+        ],
+        "Mbpp/94": [
+          true,
+          true
+        ],
+        "Mbpp/93": [
+          true,
+          true
+        ],
+        "Mbpp/95": [
+          true,
+          true
+        ],
+        "Mbpp/97": [
+          true,
+          true
+        ],
+        "Mbpp/99": [
+          true,
+          false
+        ],
+        "Mbpp/98": [
+          true,
+          true
+        ],
+        "Mbpp/100": [
+          false,
+          false
+        ],
+        "Mbpp/101": [
+          false,
+          false
+        ],
+        "Mbpp/96": [
+          true,
+          true
+        ],
+        "Mbpp/102": [
+          true,
+          false
+        ],
+        "Mbpp/103": [
+          false,
+          false
+        ],
+        "Mbpp/104": [
+          true,
+          true
+        ],
+        "Mbpp/105": [
+          true,
+          true
+        ],
+        "Mbpp/108": [
+          true,
+          true
+        ],
+        "Mbpp/106": [
+          true,
+          true
+        ],
+        "Mbpp/109": [
+          true,
+          false
+        ],
+        "Mbpp/113": [
+          true,
+          false
+        ],
+        "Mbpp/111": [
+          true,
+          true
+        ],
+        "Mbpp/116": [
+          true,
+          true
+        ],
+        "Mbpp/118": [
+          true,
+          true
+        ],
+        "Mbpp/119": [
+          false,
+          false
+        ],
+        "Mbpp/120": [
+          true,
+          true
+        ],
+        "Mbpp/124": [
+          false,
+          false
+        ],
+        "Mbpp/125": [
+          false,
+          false
+        ],
+        "Mbpp/127": [
+          true,
+          true
+        ],
+        "Mbpp/128": [
+          true,
+          true
+        ],
+        "Mbpp/129": [
+          false,
+          false
+        ],
+        "Mbpp/130": [
+          true,
+          true
+        ],
+        "Mbpp/131": [
+          true,
+          true
+        ],
+        "Mbpp/132": [
+          true,
+          true
+        ],
+        "Mbpp/133": [
+          true,
+          true
+        ],
+        "Mbpp/135": [
+          true,
+          true
+        ],
+        "Mbpp/137": [
+          true,
+          false
+        ],
+        "Mbpp/138": [
+          false,
+          false
+        ],
+        "Mbpp/139": [
+          true,
+          true
+        ],
+        "Mbpp/140": [
+          true,
+          true
+        ],
+        "Mbpp/141": [
+          true,
+          true
+        ],
+        "Mbpp/142": [
+          true,
+          false
+        ],
+        "Mbpp/145": [
+          true,
+          true
+        ],
+        "Mbpp/160": [
+          false,
+          false
+        ],
+        "Mbpp/161": [
+          true,
+          true
+        ],
+        "Mbpp/165": [
+          true,
+          true
+        ],
+        "Mbpp/162": [
+          false,
+          false
+        ],
+        "Mbpp/166": [
+          true,
+          true
+        ],
+        "Mbpp/167": [
+          false,
+          false
+        ],
+        "Mbpp/168": [
+          true,
+          true
+        ],
+        "Mbpp/170": [
+          true,
+          true
+        ],
+        "Mbpp/172": [
+          true,
+          true
+        ],
+        "Mbpp/171": [
+          true,
+          true
+        ],
+        "Mbpp/222": [
+          true,
+          true
+        ],
+        "Mbpp/223": [
+          false,
+          false
+        ],
+        "Mbpp/224": [
+          true,
+          true
+        ],
+        "Mbpp/226": [
+          true,
+          true
+        ],
+        "Mbpp/227": [
+          true,
+          true
+        ],
+        "Mbpp/230": [
+          true,
+          true
+        ],
+        "Mbpp/232": [
+          true,
+          true
+        ],
+        "Mbpp/233": [
+          true,
+          true
+        ],
+        "Mbpp/234": [
+          true,
+          true
+        ],
+        "Mbpp/237": [
+          false,
+          false
+        ],
+        "Mbpp/235": [
+          false,
+          false
+        ],
+        "Mbpp/238": [
+          true,
+          true
+        ],
+        "Mbpp/240": [
+          true,
+          true
+        ],
+        "Mbpp/239": [
+          false,
+          false
+        ],
+        "Mbpp/61": [
+          true,
+          true
+        ],
+        "Mbpp/242": [
+          true,
+          true
+        ],
+        "Mbpp/244": [
+          true,
+          false
+        ],
+        "Mbpp/245": [
+          true,
+          true
+        ],
+        "Mbpp/250": [
+          true,
+          true
+        ],
+        "Mbpp/251": [
+          false,
+          false
+        ],
+        "Mbpp/252": [
+          true,
+          true
+        ],
+        "Mbpp/253": [
+          true,
+          true
+        ],
+        "Mbpp/247": [
+          true,
+          true
+        ],
+        "Mbpp/126": [
+          true,
+          false
+        ],
+        "Mbpp/20": [
+          false,
+          false
+        ],
+        "Mbpp/84": [
+          true,
+          true
+        ],
+        "Mbpp/123": [
+          false,
+          false
+        ],
+        "Mbpp/264": [
+          false,
+          false
+        ],
+        "Mbpp/260": [
+          false,
+          false
+        ],
+        "Mbpp/257": [
+          true,
+          true
+        ],
+        "Mbpp/261": [
+          true,
+          true
+        ],
+        "Mbpp/259": [
+          false,
+          false
+        ],
+        "Mbpp/262": [
+          true,
+          true
+        ],
+        "Mbpp/256": [
+          true,
+          true
+        ],
+        "Mbpp/266": [
+          true,
+          true
+        ],
+        "Mbpp/265": [
+          false,
+          false
+        ],
+        "Mbpp/267": [
+          true,
+          false
+        ],
+        "Mbpp/268": [
+          false,
+          false
+        ],
+        "Mbpp/270": [
+          true,
+          true
+        ],
+        "Mbpp/269": [
+          true,
+          true
+        ],
+        "Mbpp/273": [
+          true,
+          true
+        ],
+        "Mbpp/272": [
+          true,
+          true
+        ],
+        "Mbpp/277": [
+          true,
+          true
+        ],
+        "Mbpp/274": [
+          false,
+          false
+        ],
+        "Mbpp/276": [
+          true,
+          true
+        ],
+        "Mbpp/278": [
+          true,
+          false
+        ],
+        "Mbpp/283": [
+          false,
+          false
+        ],
+        "Mbpp/279": [
+          false,
+          false
+        ],
+        "Mbpp/282": [
+          true,
+          true
+        ],
+        "Mbpp/281": [
+          true,
+          true
+        ],
+        "Mbpp/284": [
+          true,
+          true
+        ],
+        "Mbpp/280": [
+          true,
+          true
+        ],
+        "Mbpp/286": [
+          false,
+          false
+        ],
+        "Mbpp/285": [
+          true,
+          true
+        ],
+        "Mbpp/290": [
+          true,
+          true
+        ],
+        "Mbpp/293": [
+          true,
+          true
+        ],
+        "Mbpp/292": [
+          true,
+          true
+        ],
+        "Mbpp/296": [
+          true,
+          true
+        ],
+        "Mbpp/294": [
+          false,
+          false
+        ],
+        "Mbpp/299": [
+          false,
+          false
+        ],
+        "Mbpp/300": [
+          true,
+          false
+        ],
+        "Mbpp/297": [
+          true,
+          true
+        ],
+        "Mbpp/287": [
+          true,
+          false
+        ],
+        "Mbpp/301": [
+          false,
+          false
+        ],
+        "Mbpp/306": [
+          false,
+          false
+        ],
+        "Mbpp/308": [
+          false,
+          false
+        ],
+        "Mbpp/305": [
+          false,
+          false
+        ],
+        "Mbpp/309": [
+          true,
+          true
+        ],
+        "Mbpp/310": [
+          false,
+          false
+        ],
+        "Mbpp/311": [
+          false,
+          false
+        ],
+        "Mbpp/312": [
+          true,
+          true
+        ],
+        "Mbpp/390": [
+          true,
+          true
+        ],
+        "Mbpp/388": [
+          true,
+          true
+        ],
+        "Mbpp/391": [
+          false,
+          false
+        ],
+        "Mbpp/394": [
+          true,
+          true
+        ],
+        "Mbpp/395": [
+          true,
+          true
+        ],
+        "Mbpp/397": [
+          true,
+          true
+        ],
+        "Mbpp/398": [
+          false,
+          false
+        ],
+        "Mbpp/404": [
+          true,
+          true
+        ],
+        "Mbpp/406": [
+          true,
+          true
+        ],
+        "Mbpp/405": [
+          true,
+          true
+        ],
+        "Mbpp/409": [
+          true,
+          true
+        ],
+        "Mbpp/410": [
+          false,
+          false
+        ],
+        "Mbpp/412": [
+          true,
+          true
+        ],
+        "Mbpp/413": [
+          true,
+          true
+        ],
+        "Mbpp/414": [
+          true,
+          true
+        ],
+        "Mbpp/415": [
+          false,
+          false
+        ],
+        "Mbpp/418": [
+          true,
+          true
+        ],
+        "Mbpp/419": [
+          true,
+          true
+        ],
+        "Mbpp/420": [
+          true,
+          true
+        ],
+        "Mbpp/422": [
+          true,
+          true
+        ],
+        "Mbpp/421": [
+          true,
+          true
+        ],
+        "Mbpp/424": [
+          true,
+          true
+        ],
+        "Mbpp/425": [
+          true,
+          true
+        ],
+        "Mbpp/426": [
+          true,
+          true
+        ],
+        "Mbpp/427": [
+          true,
+          false
+        ],
+        "Mbpp/428": [
+          true,
+          true
+        ],
+        "Mbpp/429": [
+          true,
+          true
+        ],
+        "Mbpp/430": [
+          false,
+          false
+        ],
+        "Mbpp/432": [
+          true,
+          true
+        ],
+        "Mbpp/433": [
+          true,
+          false
+        ],
+        "Mbpp/435": [
+          true,
+          false
+        ],
+        "Mbpp/436": [
+          true,
+          true
+        ],
+        "Mbpp/437": [
+          false,
+          false
+        ],
+        "Mbpp/439": [
+          true,
+          true
+        ],
+        "Mbpp/440": [
+          true,
+          false
+        ],
+        "Mbpp/441": [
+          true,
+          true
+        ],
+        "Mbpp/445": [
+          false,
+          false
+        ],
+        "Mbpp/446": [
+          true,
+          true
+        ],
+        "Mbpp/447": [
+          true,
+          true
+        ],
+        "Mbpp/448": [
+          false,
+          false
+        ],
+        "Mbpp/450": [
+          false,
+          false
+        ],
+        "Mbpp/451": [
+          true,
+          true
+        ],
+        "Mbpp/454": [
+          true,
+          true
+        ],
+        "Mbpp/455": [
+          true,
+          true
+        ],
+        "Mbpp/456": [
+          true,
+          true
+        ],
+        "Mbpp/457": [
+          false,
+          false
+        ],
+        "Mbpp/458": [
+          true,
+          true
+        ],
+        "Mbpp/459": [
+          true,
+          true
+        ],
+        "Mbpp/460": [
+          true,
+          true
+        ],
+        "Mbpp/462": [
+          false,
+          false
+        ],
+        "Mbpp/463": [
+          true,
+          true
+        ],
+        "Mbpp/465": [
+          true,
+          false
+        ],
+        "Mbpp/470": [
+          true,
+          true
+        ],
+        "Mbpp/468": [
+          false,
+          false
+        ],
+        "Mbpp/471": [
+          true,
+          true
+        ],
+        "Mbpp/472": [
+          true,
+          false
+        ],
+        "Mbpp/473": [
+          false,
+          false
+        ],
+        "Mbpp/474": [
+          true,
+          true
+        ],
+        "Mbpp/475": [
+          false,
+          false
+        ],
+        "Mbpp/476": [
+          true,
+          true
+        ],
+        "Mbpp/477": [
+          true,
+          true
+        ],
+        "Mbpp/478": [
+          true,
+          true
+        ],
+        "Mbpp/479": [
+          true,
+          true
+        ],
+        "Mbpp/554": [
+          true,
+          true
+        ],
+        "Mbpp/555": [
+          true,
+          true
+        ],
+        "Mbpp/556": [
+          true,
+          true
+        ],
+        "Mbpp/557": [
+          true,
+          true
+        ],
+        "Mbpp/558": [
+          true,
+          false
+        ],
+        "Mbpp/559": [
+          true,
+          false
+        ],
+        "Mbpp/560": [
+          false,
+          false
+        ],
+        "Mbpp/562": [
+          true,
+          true
+        ],
+        "Mbpp/563": [
+          false,
+          false
+        ],
+        "Mbpp/564": [
+          true,
+          true
+        ],
+        "Mbpp/565": [
+          true,
+          true
+        ],
+        "Mbpp/566": [
+          true,
+          true
+        ],
+        "Mbpp/568": [
+          false,
+          false
+        ],
+        "Mbpp/567": [
+          true,
+          true
+        ],
+        "Mbpp/569": [
+          true,
+          true
+        ],
+        "Mbpp/573": [
+          false,
+          false
+        ],
+        "Mbpp/572": [
+          false,
+          false
+        ],
+        "Mbpp/576": [
+          true,
+          false
+        ],
+        "Mbpp/578": [
+          true,
+          true
+        ],
+        "Mbpp/577": [
+          true,
+          false
+        ],
+        "Mbpp/579": [
+          false,
+          false
+        ],
+        "Mbpp/581": [
+          false,
+          false
+        ],
+        "Mbpp/580": [
+          true,
+          true
+        ],
+        "Mbpp/453": [
+          true,
+          true
+        ],
+        "Mbpp/586": [
+          true,
+          true
+        ],
+        "Mbpp/585": [
+          true,
+          true
+        ],
+        "Mbpp/587": [
+          true,
+          true
+        ],
+        "Mbpp/589": [
+          true,
+          false
+        ],
+        "Mbpp/588": [
+          true,
+          true
+        ],
+        "Mbpp/590": [
+          false,
+          false
+        ],
+        "Mbpp/591": [
+          true,
+          true
+        ],
+        "Mbpp/593": [
+          true,
+          false
+        ],
+        "Mbpp/592": [
+          false,
+          false
+        ],
+        "Mbpp/596": [
+          true,
+          true
+        ],
+        "Mbpp/594": [
+          true,
+          true
+        ],
+        "Mbpp/597": [
+          false,
+          false
+        ],
+        "Mbpp/598": [
+          true,
+          true
+        ],
+        "Mbpp/599": [
+          true,
+          true
+        ],
+        "Mbpp/600": [
+          true,
+          true
+        ],
+        "Mbpp/602": [
+          true,
+          true
+        ],
+        "Mbpp/604": [
+          true,
+          true
+        ],
+        "Mbpp/603": [
+          false,
+          false
+        ],
+        "Mbpp/606": [
+          true,
+          true
+        ],
+        "Mbpp/607": [
+          true,
+          true
+        ],
+        "Mbpp/610": [
+          false,
+          false
+        ],
+        "Mbpp/605": [
+          true,
+          true
+        ],
+        "Mbpp/608": [
+          true,
+          true
+        ],
+        "Mbpp/611": [
+          true,
+          true
+        ],
+        "Mbpp/612": [
+          true,
+          true
+        ],
+        "Mbpp/614": [
+          true,
+          true
+        ],
+        "Mbpp/615": [
+          false,
+          false
+        ],
+        "Mbpp/616": [
+          true,
+          true
+        ],
+        "Mbpp/618": [
+          true,
+          true
+        ],
+        "Mbpp/619": [
+          true,
+          true
+        ],
+        "Mbpp/620": [
+          true,
+          false
+        ],
+        "Mbpp/622": [
+          false,
+          false
+        ],
+        "Mbpp/623": [
+          true,
+          true
+        ],
+        "Mbpp/624": [
+          true,
+          true
+        ],
+        "Mbpp/626": [
+          false,
+          false
+        ],
+        "Mbpp/629": [
+          true,
+          true
+        ],
+        "Mbpp/628": [
+          true,
+          true
+        ],
+        "Mbpp/631": [
+          false,
+          false
+        ],
+        "Mbpp/632": [
+          true,
+          true
+        ],
+        "Mbpp/389": [
+          true,
+          true
+        ],
+        "Mbpp/635": [
+          false,
+          false
+        ],
+        "Mbpp/633": [
+          true,
+          true
+        ],
+        "Mbpp/637": [
+          false,
+          false
+        ],
+        "Mbpp/638": [
+          true,
+          true
+        ],
+        "Mbpp/639": [
+          true,
+          false
+        ],
+        "Mbpp/641": [
+          false,
+          false
+        ],
+        "Mbpp/644": [
+          true,
+          true
+        ],
+        "Mbpp/643": [
+          false,
+          false
+        ],
+        "Mbpp/720": [
+          true,
+          true
+        ],
+        "Mbpp/722": [
+          false,
+          false
+        ],
+        "Mbpp/721": [
+          false,
+          false
+        ],
+        "Mbpp/723": [
+          true,
+          true
+        ],
+        "Mbpp/725": [
+          false,
+          false
+        ],
+        "Mbpp/726": [
+          true,
+          true
+        ],
+        "Mbpp/724": [
+          true,
+          true
+        ],
+        "Mbpp/728": [
+          true,
+          true
+        ],
+        "Mbpp/730": [
+          false,
+          false
+        ],
+        "Mbpp/731": [
+          true,
+          true
+        ],
+        "Mbpp/732": [
+          true,
+          true
+        ],
+        "Mbpp/733": [
+          true,
+          true
+        ],
+        "Mbpp/734": [
+          true,
+          true
+        ],
+        "Mbpp/735": [
+          false,
+          false
+        ],
+        "Mbpp/736": [
+          true,
+          true
+        ],
+        "Mbpp/737": [
+          true,
+          true
+        ],
+        "Mbpp/739": [
+          false,
+          false
+        ],
+        "Mbpp/740": [
+          true,
+          true
+        ],
+        "Mbpp/741": [
+          true,
+          false
+        ],
+        "Mbpp/742": [
+          false,
+          false
+        ],
+        "Mbpp/744": [
+          true,
+          true
+        ],
+        "Mbpp/743": [
+          true,
+          true
+        ],
+        "Mbpp/749": [
+          false,
+          false
+        ],
+        "Mbpp/748": [
+          false,
+          false
+        ],
+        "Mbpp/630": [
+          false,
+          false
+        ],
+        "Mbpp/750": [
+          true,
+          true
+        ],
+        "Mbpp/583": [
+          true,
+          true
+        ],
+        "Mbpp/751": [
+          true,
+          true
+        ],
+        "Mbpp/753": [
+          true,
+          true
+        ],
+        "Mbpp/755": [
+          false,
+          false
+        ],
+        "Mbpp/754": [
+          true,
+          true
+        ],
+        "Mbpp/757": [
+          false,
+          false
+        ],
+        "Mbpp/759": [
+          false,
+          false
+        ],
+        "Mbpp/758": [
+          true,
+          true
+        ],
+        "Mbpp/760": [
+          true,
+          true
+        ],
+        "Mbpp/762": [
+          true,
+          true
+        ],
+        "Mbpp/763": [
+          false,
+          false
+        ],
+        "Mbpp/745": [
+          true,
+          true
+        ],
+        "Mbpp/764": [
+          true,
+          true
+        ],
+        "Mbpp/765": [
+          false,
+          false
+        ],
+        "Mbpp/766": [
+          true,
+          true
+        ],
+        "Mbpp/767": [
+          false,
+          false
+        ],
+        "Mbpp/769": [
+          false,
+          false
+        ],
+        "Mbpp/771": [
+          true,
+          false
+        ],
+        "Mbpp/770": [
+          true,
+          true
+        ],
+        "Mbpp/772": [
+          true,
+          true
+        ],
+        "Mbpp/773": [
+          false,
+          false
+        ],
+        "Mbpp/777": [
+          false,
+          false
+        ],
+        "Mbpp/775": [
+          false,
+          false
+        ],
+        "Mbpp/778": [
+          true,
+          true
+        ],
+        "Mbpp/780": [
+          false,
+          false
+        ],
+        "Mbpp/782": [
+          false,
+          false
+        ],
+        "Mbpp/784": [
+          false,
+          false
+        ],
+        "Mbpp/785": [
+          true,
+          false
+        ],
+        "Mbpp/786": [
+          true,
+          false
+        ],
+        "Mbpp/787": [
+          false,
+          false
+        ],
+        "Mbpp/788": [
+          true,
+          true
+        ],
+        "Mbpp/790": [
+          true,
+          false
+        ],
+        "Mbpp/791": [
+          true,
+          true
+        ],
+        "Mbpp/792": [
+          true,
+          false
+        ],
+        "Mbpp/793": [
+          true,
+          true
+        ],
+        "Mbpp/794": [
+          true,
+          true
+        ],
+        "Mbpp/796": [
+          true,
+          true
+        ],
+        "Mbpp/798": [
+          true,
+          true
+        ],
+        "Mbpp/799": [
+          false,
+          false
+        ],
+        "Mbpp/800": [
+          true,
+          true
+        ],
+        "Mbpp/801": [
+          false,
+          false
+        ],
+        "Mbpp/803": [
+          true,
+          false
+        ],
+        "Mbpp/804": [
+          true,
+          true
+        ],
+        "Mbpp/255": [
+          false,
+          false
+        ],
+        "Mbpp/797": [
+          true,
+          true
+        ],
+        "Mbpp/805": [
+          true,
+          true
+        ],
+        "Mbpp/806": [
+          true,
+          false
+        ],
+        "Mbpp/807": [
+          true,
+          true
+        ],
+        "Mbpp/808": [
+          true,
+          true
+        ],
+        "Mbpp/809": [
+          false,
+          false
+        ],
+        "Mbpp/271": [
+          true,
+          true
+        ],
+        "Mbpp/752": [
+          false,
+          false
+        ],
+        "Mbpp/781": [
+          true,
+          false
+        ],
+        "Mbpp/392": [
+          true,
+          true
+        ]
+      }
+    }
+  },
+  "results_raw": {
+    "humaneval": {
+      "n": 164,
+      "base_pass": 129,
+      "plus_pass": 120,
+      "tasks": {
+        "HumanEval/1": [
+          false,
+          false
+        ],
+        "HumanEval/5": [
+          true,
+          true
+        ],
+        "HumanEval/2": [
+          true,
+          true
+        ],
+        "HumanEval/6": [
+          true,
+          true
+        ],
+        "HumanEval/7": [
+          true,
+          true
+        ],
+        "HumanEval/4": [
+          true,
+          true
+        ],
+        "HumanEval/0": [
+          true,
+          true
+        ],
+        "HumanEval/3": [
+          true,
+          true
+        ],
+        "HumanEval/8": [
+          false,
+          false
+        ],
+        "HumanEval/11": [
+          true,
+          true
+        ],
+        "HumanEval/9": [
+          true,
+          true
+        ],
+        "HumanEval/12": [
+          true,
+          true
+        ],
+        "HumanEval/13": [
+          true,
+          true
+        ],
+        "HumanEval/10": [
+          true,
+          true
+        ],
+        "HumanEval/14": [
+          true,
+          true
+        ],
+        "HumanEval/19": [
+          true,
+          true
+        ],
+        "HumanEval/22": [
+          true,
+          false
+        ],
+        "HumanEval/17": [
+          true,
+          true
+        ],
+        "HumanEval/16": [
+          true,
+          true
+        ],
+        "HumanEval/18": [
+          true,
+          true
+        ],
+        "HumanEval/20": [
+          true,
+          true
+        ],
+        "HumanEval/21": [
+          true,
+          true
+        ],
+        "HumanEval/26": [
+          false,
+          false
+        ],
+        "HumanEval/23": [
+          true,
+          true
+        ],
+        "HumanEval/29": [
+          true,
+          true
+        ],
+        "HumanEval/27": [
+          true,
+          true
+        ],
+        "HumanEval/28": [
+          true,
+          true
+        ],
+        "HumanEval/31": [
+          true,
+          true
+        ],
+        "HumanEval/30": [
+          true,
+          true
+        ],
+        "HumanEval/32": [
+          false,
+          false
+        ],
+        "HumanEval/33": [
+          true,
+          true
+        ],
+        "HumanEval/35": [
+          true,
+          true
+        ],
+        "HumanEval/34": [
+          true,
+          true
+        ],
+        "HumanEval/37": [
+          false,
+          false
+        ],
+        "HumanEval/39": [
+          false,
+          false
+        ],
+        "HumanEval/40": [
+          true,
+          true
+        ],
+        "HumanEval/38": [
+          true,
+          true
+        ],
+        "HumanEval/41": [
+          true,
+          true
+        ],
+        "HumanEval/42": [
+          true,
+          true
+        ],
+        "HumanEval/44": [
+          true,
+          true
+        ],
+        "HumanEval/43": [
+          true,
+          true
+        ],
+        "HumanEval/45": [
+          true,
+          true
+        ],
+        "HumanEval/46": [
+          true,
+          true
+        ],
+        "HumanEval/47": [
+          true,
+          true
+        ],
+        "HumanEval/48": [
+          true,
+          true
+        ],
+        "HumanEval/49": [
+          true,
+          true
+        ],
+        "HumanEval/52": [
+          true,
+          true
+        ],
+        "HumanEval/51": [
+          true,
+          true
+        ],
+        "HumanEval/50": [
+          true,
+          true
+        ],
+        "HumanEval/53": [
+          true,
+          true
+        ],
+        "HumanEval/54": [
+          true,
+          true
+        ],
+        "HumanEval/56": [
+          true,
+          true
+        ],
+        "HumanEval/57": [
+          true,
+          true
+        ],
+        "HumanEval/58": [
+          true,
+          true
+        ],
+        "HumanEval/59": [
+          true,
+          true
+        ],
+        "HumanEval/60": [
+          true,
+          true
+        ],
+        "HumanEval/63": [
+          true,
+          true
+        ],
+        "HumanEval/61": [
+          true,
+          true
+        ],
+        "HumanEval/62": [
+          true,
+          true
+        ],
+        "HumanEval/64": [
+          false,
+          false
+        ],
+        "HumanEval/65": [
+          false,
+          false
+        ],
+        "HumanEval/66": [
+          true,
+          true
+        ],
+        "HumanEval/67": [
+          true,
+          true
+        ],
+        "HumanEval/68": [
+          true,
+          true
+        ],
+        "HumanEval/69": [
+          true,
+          true
+        ],
+        "HumanEval/70": [
+          true,
+          true
+        ],
+        "HumanEval/71": [
+          true,
+          true
+        ],
+        "HumanEval/72": [
+          true,
+          true
+        ],
+        "HumanEval/73": [
+          true,
+          true
+        ],
+        "HumanEval/74": [
+          false,
+          false
+        ],
+        "HumanEval/75": [
+          false,
+          false
+        ],
+        "HumanEval/76": [
+          true,
+          false
+        ],
+        "HumanEval/77": [
+          true,
+          true
+        ],
+        "HumanEval/79": [
+          true,
+          true
+        ],
+        "HumanEval/78": [
+          true,
+          true
+        ],
+        "HumanEval/80": [
+          true,
+          true
+        ],
+        "HumanEval/82": [
+          true,
+          true
+        ],
+        "HumanEval/81": [
+          true,
+          true
+        ],
+        "HumanEval/83": [
+          false,
+          false
+        ],
+        "HumanEval/84": [
+          true,
+          true
+        ],
+        "HumanEval/85": [
+          true,
+          true
+        ],
+        "HumanEval/86": [
+          true,
+          false
+        ],
+        "HumanEval/24": [
+          true,
+          true
+        ],
+        "HumanEval/87": [
+          false,
+          false
+        ],
+        "HumanEval/90": [
+          false,
+          false
+        ],
+        "HumanEval/88": [
+          true,
+          true
+        ],
+        "HumanEval/91": [
+          false,
+          false
+        ],
+        "HumanEval/89": [
+          true,
+          true
+        ],
+        "HumanEval/93": [
+          false,
+          false
+        ],
+        "HumanEval/92": [
+          true,
+          true
+        ],
+        "HumanEval/95": [
+          true,
+          true
+        ],
+        "HumanEval/97": [
+          true,
+          false
+        ],
+        "HumanEval/98": [
+          true,
+          true
+        ],
+        "HumanEval/99": [
+          true,
+          true
+        ],
+        "HumanEval/101": [
+          false,
+          false
+        ],
+        "HumanEval/102": [
+          true,
+          true
+        ],
+        "HumanEval/25": [
+          true,
+          false
+        ],
+        "HumanEval/36": [
+          true,
+          true
+        ],
+        "HumanEval/104": [
+          true,
+          true
+        ],
+        "HumanEval/100": [
+          true,
+          true
+        ],
+        "HumanEval/105": [
+          true,
+          true
+        ],
+        "HumanEval/106": [
+          true,
+          true
+        ],
+        "HumanEval/108": [
+          false,
+          false
+        ],
+        "HumanEval/107": [
+          true,
+          true
+        ],
+        "HumanEval/109": [
+          true,
+          true
+        ],
+        "HumanEval/110": [
+          false,
+          false
+        ],
+        "HumanEval/111": [
+          true,
+          true
+        ],
+        "HumanEval/112": [
+          true,
+          true
+        ],
+        "HumanEval/113": [
+          true,
+          true
+        ],
+        "HumanEval/55": [
+          true,
+          false
+        ],
+        "HumanEval/115": [
+          false,
+          false
+        ],
+        "HumanEval/114": [
+          true,
+          true
+        ],
+        "HumanEval/116": [
+          true,
+          true
+        ],
+        "HumanEval/118": [
+          true,
+          true
+        ],
+        "HumanEval/117": [
+          true,
+          true
+        ],
+        "HumanEval/121": [
+          true,
+          true
+        ],
+        "HumanEval/122": [
+          true,
+          true
+        ],
+        "HumanEval/123": [
+          true,
+          true
+        ],
+        "HumanEval/124": [
+          true,
+          false
+        ],
+        "HumanEval/125": [
+          true,
+          true
+        ],
+        "HumanEval/126": [
+          false,
+          false
+        ],
+        "HumanEval/127": [
+          false,
+          false
+        ],
+        "HumanEval/119": [
+          false,
+          false
+        ],
+        "HumanEval/128": [
+          true,
+          true
+        ],
+        "HumanEval/120": [
+          false,
+          false
+        ],
+        "HumanEval/129": [
+          false,
+          false
+        ],
+        "HumanEval/96": [
+          true,
+          true
+        ],
+        "HumanEval/103": [
+          true,
+          true
+        ],
+        "HumanEval/134": [
+          true,
+          false
+        ],
+        "HumanEval/132": [
+          false,
+          false
+        ],
+        "HumanEval/131": [
+          true,
+          true
+        ],
+        "HumanEval/135": [
+          false,
+          false
+        ],
+        "HumanEval/133": [
+          true,
+          true
+        ],
+        "HumanEval/138": [
+          true,
+          true
+        ],
+        "HumanEval/137": [
+          false,
+          false
+        ],
+        "HumanEval/136": [
+          true,
+          true
+        ],
+        "HumanEval/140": [
+          true,
+          true
+        ],
+        "HumanEval/142": [
+          false,
+          false
+        ],
+        "HumanEval/141": [
+          false,
+          false
+        ],
+        "HumanEval/143": [
+          true,
+          true
+        ],
+        "HumanEval/144": [
+          false,
+          false
+        ],
+        "HumanEval/146": [
+          true,
+          true
+        ],
+        "HumanEval/148": [
+          true,
+          true
+        ],
+        "HumanEval/149": [
+          true,
+          true
+        ],
+        "HumanEval/150": [
+          true,
+          true
+        ],
+        "HumanEval/151": [
+          true,
+          true
+        ],
+        "HumanEval/153": [
+          true,
+          true
+        ],
+        "HumanEval/145": [
+          false,
+          false
+        ],
+        "HumanEval/154": [
+          true,
+          false
+        ],
+        "HumanEval/155": [
+          false,
+          false
+        ],
+        "HumanEval/130": [
+          false,
+          false
+        ],
+        "HumanEval/156": [
+          true,
+          true
+        ],
+        "HumanEval/157": [
+          true,
+          true
+        ],
+        "HumanEval/15": [
+          true,
+          true
+        ],
+        "HumanEval/158": [
+          true,
+          true
+        ],
+        "HumanEval/152": [
+          true,
+          true
+        ],
+        "HumanEval/159": [
+          true,
+          true
+        ],
+        "HumanEval/160": [
+          false,
+          false
+        ],
+        "HumanEval/162": [
+          true,
+          true
+        ],
+        "HumanEval/161": [
+          true,
+          true
+        ],
+        "HumanEval/163": [
+          false,
+          false
+        ],
+        "HumanEval/94": [
+          true,
+          true
+        ],
+        "HumanEval/147": [
+          true,
+          true
+        ],
+        "HumanEval/139": [
+          true,
+          true
+        ]
+      }
+    },
+    "mbpp": {
+      "n": 378,
+      "base_pass": 269,
+      "plus_pass": 230,
+      "tasks": {
+        "Mbpp/7": [
+          true,
+          false
+        ],
+        "Mbpp/4": [
+          true,
+          true
+        ],
+        "Mbpp/9": [
+          false,
+          false
+        ],
+        "Mbpp/2": [
+          true,
+          true
+        ],
+        "Mbpp/8": [
+          true,
+          true
+        ],
+        "Mbpp/11": [
+          true,
+          true
+        ],
+        "Mbpp/3": [
+          true,
+          true
+        ],
+        "Mbpp/6": [
+          true,
+          false
+        ],
+        "Mbpp/19": [
+          true,
+          true
+        ],
+        "Mbpp/18": [
+          true,
+          true
+        ],
+        "Mbpp/20": [
+          false,
+          false
+        ],
+        "Mbpp/12": [
+          true,
+          true
+        ],
+        "Mbpp/16": [
+          false,
+          false
+        ],
+        "Mbpp/17": [
+          true,
+          true
+        ],
+        "Mbpp/14": [
+          true,
+          true
+        ],
+        "Mbpp/56": [
+          true,
+          true
+        ],
+        "Mbpp/59": [
+          false,
+          false
+        ],
+        "Mbpp/57": [
+          true,
+          true
+        ],
+        "Mbpp/62": [
+          true,
+          true
+        ],
+        "Mbpp/63": [
+          false,
+          false
+        ],
+        "Mbpp/64": [
+          true,
+          true
+        ],
+        "Mbpp/58": [
+          true,
+          true
+        ],
+        "Mbpp/65": [
+          true,
+          true
+        ],
+        "Mbpp/70": [
+          true,
+          true
+        ],
+        "Mbpp/69": [
+          false,
+          false
+        ],
+        "Mbpp/67": [
+          false,
+          false
+        ],
+        "Mbpp/68": [
+          true,
+          true
+        ],
+        "Mbpp/66": [
+          true,
+          true
+        ],
+        "Mbpp/71": [
+          true,
+          true
+        ],
+        "Mbpp/72": [
+          false,
+          false
+        ],
+        "Mbpp/79": [
+          true,
+          true
+        ],
+        "Mbpp/74": [
+          false,
+          false
+        ],
+        "Mbpp/77": [
+          true,
+          false
+        ],
+        "Mbpp/75": [
+          true,
+          true
+        ],
+        "Mbpp/82": [
+          true,
+          true
+        ],
+        "Mbpp/80": [
+          true,
+          true
+        ],
+        "Mbpp/87": [
+          true,
+          true
+        ],
+        "Mbpp/88": [
+          true,
+          true
+        ],
+        "Mbpp/85": [
+          true,
+          true
+        ],
+        "Mbpp/86": [
+          true,
+          true
+        ],
+        "Mbpp/89": [
+          false,
+          false
+        ],
+        "Mbpp/90": [
+          true,
+          true
+        ],
+        "Mbpp/94": [
+          true,
+          true
+        ],
+        "Mbpp/91": [
+          true,
+          true
+        ],
+        "Mbpp/95": [
+          true,
+          true
+        ],
+        "Mbpp/93": [
+          true,
+          true
+        ],
+        "Mbpp/92": [
+          true,
+          false
+        ],
+        "Mbpp/100": [
+          false,
+          false
+        ],
+        "Mbpp/101": [
+          false,
+          false
+        ],
+        "Mbpp/99": [
+          true,
+          false
+        ],
+        "Mbpp/97": [
+          true,
+          true
+        ],
+        "Mbpp/98": [
+          false,
+          false
+        ],
+        "Mbpp/96": [
+          true,
+          true
+        ],
+        "Mbpp/102": [
+          true,
+          false
+        ],
+        "Mbpp/106": [
+          true,
+          true
+        ],
+        "Mbpp/104": [
+          true,
+          true
+        ],
+        "Mbpp/103": [
+          false,
+          false
+        ],
+        "Mbpp/105": [
+          true,
+          true
+        ],
+        "Mbpp/108": [
+          true,
+          true
+        ],
+        "Mbpp/109": [
+          true,
+          false
+        ],
+        "Mbpp/113": [
+          true,
+          false
+        ],
+        "Mbpp/118": [
+          true,
+          true
+        ],
+        "Mbpp/111": [
+          true,
+          true
+        ],
+        "Mbpp/116": [
+          true,
+          true
+        ],
+        "Mbpp/119": [
+          false,
+          false
+        ],
+        "Mbpp/120": [
+          true,
+          true
+        ],
+        "Mbpp/124": [
+          false,
+          false
+        ],
+        "Mbpp/125": [
+          false,
+          false
+        ],
+        "Mbpp/127": [
+          true,
+          true
+        ],
+        "Mbpp/129": [
+          false,
+          false
+        ],
+        "Mbpp/130": [
+          true,
+          true
+        ],
+        "Mbpp/128": [
+          true,
+          true
+        ],
+        "Mbpp/131": [
+          true,
+          true
+        ],
+        "Mbpp/133": [
+          true,
+          true
+        ],
+        "Mbpp/135": [
+          true,
+          true
+        ],
+        "Mbpp/132": [
+          true,
+          true
+        ],
+        "Mbpp/137": [
+          true,
+          false
+        ],
+        "Mbpp/140": [
+          true,
+          true
+        ],
+        "Mbpp/138": [
+          false,
+          false
+        ],
+        "Mbpp/139": [
+          true,
+          true
+        ],
+        "Mbpp/141": [
+          true,
+          true
+        ],
+        "Mbpp/160": [
+          false,
+          false
+        ],
+        "Mbpp/142": [
+          true,
+          false
+        ],
+        "Mbpp/145": [
+          true,
+          true
+        ],
+        "Mbpp/161": [
+          true,
+          true
+        ],
+        "Mbpp/165": [
+          true,
+          true
+        ],
+        "Mbpp/166": [
+          true,
+          true
+        ],
+        "Mbpp/162": [
+          false,
+          false
+        ],
+        "Mbpp/167": [
+          false,
+          false
+        ],
+        "Mbpp/168": [
+          true,
+          true
+        ],
+        "Mbpp/170": [
+          true,
+          true
+        ],
+        "Mbpp/172": [
+          true,
+          true
+        ],
+        "Mbpp/171": [
+          true,
+          true
+        ],
+        "Mbpp/222": [
+          true,
+          true
+        ],
+        "Mbpp/223": [
+          false,
+          false
+        ],
+        "Mbpp/224": [
+          true,
+          true
+        ],
+        "Mbpp/226": [
+          true,
+          true
+        ],
+        "Mbpp/227": [
+          true,
+          true
+        ],
+        "Mbpp/230": [
+          true,
+          true
+        ],
+        "Mbpp/232": [
+          true,
+          true
+        ],
+        "Mbpp/233": [
+          true,
+          true
+        ],
+        "Mbpp/235": [
+          false,
+          false
+        ],
+        "Mbpp/234": [
+          true,
+          true
+        ],
+        "Mbpp/237": [
+          false,
+          false
+        ],
+        "Mbpp/61": [
+          true,
+          true
+        ],
+        "Mbpp/238": [
+          true,
+          true
+        ],
+        "Mbpp/239": [
+          false,
+          false
+        ],
+        "Mbpp/240": [
+          true,
+          true
+        ],
+        "Mbpp/242": [
+          true,
+          true
+        ],
+        "Mbpp/244": [
+          true,
+          false
+        ],
+        "Mbpp/245": [
+          true,
+          true
+        ],
+        "Mbpp/250": [
+          true,
+          true
+        ],
+        "Mbpp/251": [
+          false,
+          false
+        ],
+        "Mbpp/253": [
+          true,
+          true
+        ],
+        "Mbpp/252": [
+          true,
+          true
+        ],
+        "Mbpp/247": [
+          true,
+          true
+        ],
+        "Mbpp/126": [
+          true,
+          false
+        ],
+        "Mbpp/84": [
+          true,
+          true
+        ],
+        "Mbpp/123": [
+          false,
+          false
+        ],
+        "Mbpp/262": [
+          true,
+          true
+        ],
+        "Mbpp/259": [
+          false,
+          false
+        ],
+        "Mbpp/260": [
+          false,
+          false
+        ],
+        "Mbpp/257": [
+          true,
+          true
+        ],
+        "Mbpp/264": [
+          false,
+          false
+        ],
+        "Mbpp/261": [
+          true,
+          true
+        ],
+        "Mbpp/256": [
+          true,
+          true
+        ],
+        "Mbpp/267": [
+          true,
+          false
+        ],
+        "Mbpp/266": [
+          true,
+          true
+        ],
+        "Mbpp/265": [
+          false,
+          false
+        ],
+        "Mbpp/268": [
+          false,
+          false
+        ],
+        "Mbpp/269": [
+          true,
+          true
+        ],
+        "Mbpp/270": [
+          true,
+          true
+        ],
+        "Mbpp/272": [
+          true,
+          true
+        ],
+        "Mbpp/274": [
+          false,
+          false
+        ],
+        "Mbpp/273": [
+          true,
+          true
+        ],
+        "Mbpp/276": [
+          true,
+          true
+        ],
+        "Mbpp/278": [
+          true,
+          false
+        ],
+        "Mbpp/277": [
+          true,
+          true
+        ],
+        "Mbpp/279": [
+          false,
+          false
+        ],
+        "Mbpp/281": [
+          true,
+          true
+        ],
+        "Mbpp/280": [
+          true,
+          true
+        ],
+        "Mbpp/282": [
+          true,
+          true
+        ],
+        "Mbpp/283": [
+          false,
+          false
+        ],
+        "Mbpp/284": [
+          true,
+          true
+        ],
+        "Mbpp/286": [
+          false,
+          false
+        ],
+        "Mbpp/285": [
+          true,
+          true
+        ],
+        "Mbpp/290": [
+          true,
+          true
+        ],
+        "Mbpp/292": [
+          true,
+          true
+        ],
+        "Mbpp/293": [
+          true,
+          true
+        ],
+        "Mbpp/294": [
+          false,
+          false
+        ],
+        "Mbpp/299": [
+          false,
+          false
+        ],
+        "Mbpp/296": [
+          true,
+          true
+        ],
+        "Mbpp/297": [
+          true,
+          true
+        ],
+        "Mbpp/300": [
+          true,
+          false
+        ],
+        "Mbpp/287": [
+          true,
+          false
+        ],
+        "Mbpp/301": [
+          false,
+          false
+        ],
+        "Mbpp/308": [
+          false,
+          false
+        ],
+        "Mbpp/305": [
+          false,
+          false
+        ],
+        "Mbpp/310": [
+          false,
+          false
+        ],
+        "Mbpp/306": [
+          false,
+          false
+        ],
+        "Mbpp/309": [
+          true,
+          true
+        ],
+        "Mbpp/388": [
+          true,
+          true
+        ],
+        "Mbpp/312": [
+          true,
+          true
+        ],
+        "Mbpp/311": [
+          false,
+          false
+        ],
+        "Mbpp/390": [
+          true,
+          true
+        ],
+        "Mbpp/391": [
+          false,
+          false
+        ],
+        "Mbpp/394": [
+          true,
+          true
+        ],
+        "Mbpp/395": [
+          true,
+          true
+        ],
+        "Mbpp/398": [
+          false,
+          false
+        ],
+        "Mbpp/397": [
+          true,
+          true
+        ],
+        "Mbpp/404": [
+          true,
+          true
+        ],
+        "Mbpp/405": [
+          true,
+          true
+        ],
+        "Mbpp/406": [
+          true,
+          true
+        ],
+        "Mbpp/409": [
+          true,
+          true
+        ],
+        "Mbpp/410": [
+          false,
+          false
+        ],
+        "Mbpp/412": [
+          true,
+          true
+        ],
+        "Mbpp/413": [
+          true,
+          true
+        ],
+        "Mbpp/414": [
+          true,
+          true
+        ],
+        "Mbpp/415": [
+          false,
+          false
+        ],
+        "Mbpp/418": [
+          true,
+          true
+        ],
+        "Mbpp/419": [
+          true,
+          true
+        ],
+        "Mbpp/420": [
+          true,
+          true
+        ],
+        "Mbpp/421": [
+          true,
+          true
+        ],
+        "Mbpp/422": [
+          true,
+          true
+        ],
+        "Mbpp/424": [
+          true,
+          true
+        ],
+        "Mbpp/425": [
+          true,
+          true
+        ],
+        "Mbpp/427": [
+          true,
+          false
+        ],
+        "Mbpp/426": [
+          true,
+          true
+        ],
+        "Mbpp/428": [
+          true,
+          true
+        ],
+        "Mbpp/429": [
+          true,
+          true
+        ],
+        "Mbpp/432": [
+          true,
+          true
+        ],
+        "Mbpp/430": [
+          false,
+          false
+        ],
+        "Mbpp/433": [
+          true,
+          false
+        ],
+        "Mbpp/435": [
+          true,
+          false
+        ],
+        "Mbpp/437": [
+          false,
+          false
+        ],
+        "Mbpp/436": [
+          true,
+          true
+        ],
+        "Mbpp/439": [
+          true,
+          true
+        ],
+        "Mbpp/440": [
+          true,
+          false
+        ],
+        "Mbpp/445": [
+          false,
+          false
+        ],
+        "Mbpp/441": [
+          true,
+          true
+        ],
+        "Mbpp/446": [
+          true,
+          true
+        ],
+        "Mbpp/447": [
+          true,
+          true
+        ],
+        "Mbpp/450": [
+          false,
+          false
+        ],
+        "Mbpp/448": [
+          false,
+          false
+        ],
+        "Mbpp/451": [
+          true,
+          true
+        ],
+        "Mbpp/455": [
+          true,
+          true
+        ],
+        "Mbpp/454": [
+          true,
+          true
+        ],
+        "Mbpp/456": [
+          true,
+          true
+        ],
+        "Mbpp/457": [
+          false,
+          false
+        ],
+        "Mbpp/458": [
+          true,
+          true
+        ],
+        "Mbpp/459": [
+          true,
+          true
+        ],
+        "Mbpp/460": [
+          true,
+          true
+        ],
+        "Mbpp/462": [
+          false,
+          false
+        ],
+        "Mbpp/463": [
+          true,
+          true
+        ],
+        "Mbpp/465": [
+          true,
+          false
+        ],
+        "Mbpp/468": [
+          false,
+          false
+        ],
+        "Mbpp/470": [
+          true,
+          true
+        ],
+        "Mbpp/471": [
+          true,
+          true
+        ],
+        "Mbpp/472": [
+          true,
+          false
+        ],
+        "Mbpp/473": [
+          false,
+          false
+        ],
+        "Mbpp/474": [
+          true,
+          true
+        ],
+        "Mbpp/475": [
+          false,
+          false
+        ],
+        "Mbpp/476": [
+          true,
+          true
+        ],
+        "Mbpp/477": [
+          true,
+          true
+        ],
+        "Mbpp/478": [
+          true,
+          true
+        ],
+        "Mbpp/479": [
+          true,
+          true
+        ],
+        "Mbpp/555": [
+          true,
+          true
+        ],
+        "Mbpp/554": [
+          true,
+          true
+        ],
+        "Mbpp/556": [
+          true,
+          true
+        ],
+        "Mbpp/558": [
+          true,
+          false
+        ],
+        "Mbpp/557": [
+          true,
+          true
+        ],
+        "Mbpp/559": [
+          true,
+          false
+        ],
+        "Mbpp/560": [
+          false,
+          false
+        ],
+        "Mbpp/562": [
+          true,
+          true
+        ],
+        "Mbpp/563": [
+          false,
+          false
+        ],
+        "Mbpp/564": [
+          true,
+          true
+        ],
+        "Mbpp/565": [
+          true,
+          true
+        ],
+        "Mbpp/566": [
+          true,
+          true
+        ],
+        "Mbpp/567": [
+          true,
+          true
+        ],
+        "Mbpp/568": [
+          false,
+          false
+        ],
+        "Mbpp/453": [
+          true,
+          true
+        ],
+        "Mbpp/569": [
+          true,
+          true
+        ],
+        "Mbpp/572": [
+          false,
+          false
+        ],
+        "Mbpp/573": [
+          false,
+          false
+        ],
+        "Mbpp/577": [
+          true,
+          false
+        ],
+        "Mbpp/576": [
+          true,
+          false
+        ],
+        "Mbpp/579": [
+          false,
+          false
+        ],
+        "Mbpp/578": [
+          true,
+          true
+        ],
+        "Mbpp/581": [
+          false,
+          false
+        ],
+        "Mbpp/580": [
+          true,
+          true
+        ],
+        "Mbpp/585": [
+          true,
+          true
+        ],
+        "Mbpp/586": [
+          true,
+          true
+        ],
+        "Mbpp/587": [
+          true,
+          true
+        ],
+        "Mbpp/588": [
+          true,
+          true
+        ],
+        "Mbpp/589": [
+          true,
+          false
+        ],
+        "Mbpp/590": [
+          false,
+          false
+        ],
+        "Mbpp/591": [
+          true,
+          true
+        ],
+        "Mbpp/592": [
+          false,
+          false
+        ],
+        "Mbpp/593": [
+          true,
+          false
+        ],
+        "Mbpp/594": [
+          true,
+          true
+        ],
+        "Mbpp/596": [
+          true,
+          true
+        ],
+        "Mbpp/597": [
+          false,
+          false
+        ],
+        "Mbpp/598": [
+          true,
+          true
+        ],
+        "Mbpp/599": [
+          true,
+          true
+        ],
+        "Mbpp/600": [
+          true,
+          true
+        ],
+        "Mbpp/602": [
+          true,
+          true
+        ],
+        "Mbpp/603": [
+          false,
+          false
+        ],
+        "Mbpp/604": [
+          true,
+          true
+        ],
+        "Mbpp/606": [
+          true,
+          true
+        ],
+        "Mbpp/607": [
+          true,
+          true
+        ],
+        "Mbpp/389": [
+          true,
+          true
+        ],
+        "Mbpp/605": [
+          true,
+          true
+        ],
+        "Mbpp/610": [
+          false,
+          false
+        ],
+        "Mbpp/611": [
+          true,
+          true
+        ],
+        "Mbpp/608": [
+          true,
+          true
+        ],
+        "Mbpp/612": [
+          true,
+          true
+        ],
+        "Mbpp/614": [
+          true,
+          true
+        ],
+        "Mbpp/615": [
+          false,
+          false
+        ],
+        "Mbpp/616": [
+          true,
+          true
+        ],
+        "Mbpp/618": [
+          true,
+          true
+        ],
+        "Mbpp/620": [
+          true,
+          false
+        ],
+        "Mbpp/619": [
+          true,
+          true
+        ],
+        "Mbpp/622": [
+          false,
+          false
+        ],
+        "Mbpp/623": [
+          true,
+          true
+        ],
+        "Mbpp/628": [
+          true,
+          true
+        ],
+        "Mbpp/626": [
+          false,
+          false
+        ],
+        "Mbpp/624": [
+          true,
+          true
+        ],
+        "Mbpp/629": [
+          true,
+          true
+        ],
+        "Mbpp/633": [
+          true,
+          true
+        ],
+        "Mbpp/632": [
+          true,
+          true
+        ],
+        "Mbpp/631": [
+          false,
+          false
+        ],
+        "Mbpp/637": [
+          false,
+          false
+        ],
+        "Mbpp/638": [
+          true,
+          true
+        ],
+        "Mbpp/635": [
+          false,
+          false
+        ],
+        "Mbpp/639": [
+          true,
+          false
+        ],
+        "Mbpp/641": [
+          false,
+          false
+        ],
+        "Mbpp/643": [
+          false,
+          false
+        ],
+        "Mbpp/720": [
+          true,
+          true
+        ],
+        "Mbpp/644": [
+          true,
+          true
+        ],
+        "Mbpp/721": [
+          false,
+          false
+        ],
+        "Mbpp/722": [
+          false,
+          false
+        ],
+        "Mbpp/723": [
+          true,
+          true
+        ],
+        "Mbpp/724": [
+          true,
+          true
+        ],
+        "Mbpp/725": [
+          false,
+          false
+        ],
+        "Mbpp/726": [
+          true,
+          true
+        ],
+        "Mbpp/728": [
+          true,
+          true
+        ],
+        "Mbpp/730": [
+          false,
+          false
+        ],
+        "Mbpp/731": [
+          true,
+          true
+        ],
+        "Mbpp/732": [
+          true,
+          true
+        ],
+        "Mbpp/733": [
+          true,
+          true
+        ],
+        "Mbpp/734": [
+          true,
+          true
+        ],
+        "Mbpp/735": [
+          false,
+          false
+        ],
+        "Mbpp/736": [
+          true,
+          true
+        ],
+        "Mbpp/737": [
+          true,
+          true
+        ],
+        "Mbpp/739": [
+          false,
+          false
+        ],
+        "Mbpp/583": [
+          true,
+          true
+        ],
+        "Mbpp/740": [
+          true,
+          true
+        ],
+        "Mbpp/742": [
+          false,
+          false
+        ],
+        "Mbpp/741": [
+          true,
+          false
+        ],
+        "Mbpp/630": [
+          false,
+          false
+        ],
+        "Mbpp/743": [
+          true,
+          true
+        ],
+        "Mbpp/748": [
+          false,
+          false
+        ],
+        "Mbpp/744": [
+          true,
+          true
+        ],
+        "Mbpp/749": [
+          false,
+          false
+        ],
+        "Mbpp/750": [
+          true,
+          true
+        ],
+        "Mbpp/751": [
+          true,
+          true
+        ],
+        "Mbpp/752": [
+          false,
+          false
+        ],
+        "Mbpp/753": [
+          true,
+          true
+        ],
+        "Mbpp/754": [
+          true,
+          true
+        ],
+        "Mbpp/757": [
+          false,
+          false
+        ],
+        "Mbpp/755": [
+          false,
+          false
+        ],
+        "Mbpp/758": [
+          true,
+          true
+        ],
+        "Mbpp/759": [
+          false,
+          false
+        ],
+        "Mbpp/762": [
+          true,
+          true
+        ],
+        "Mbpp/760": [
+          true,
+          true
+        ],
+        "Mbpp/255": [
+          false,
+          false
+        ],
+        "Mbpp/745": [
+          true,
+          true
+        ],
+        "Mbpp/763": [
+          false,
+          false
+        ],
+        "Mbpp/764": [
+          true,
+          true
+        ],
+        "Mbpp/765": [
+          false,
+          false
+        ],
+        "Mbpp/766": [
+          true,
+          true
+        ],
+        "Mbpp/767": [
+          false,
+          false
+        ],
+        "Mbpp/769": [
+          false,
+          false
+        ],
+        "Mbpp/770": [
+          true,
+          true
+        ],
+        "Mbpp/771": [
+          true,
+          false
+        ],
+        "Mbpp/772": [
+          true,
+          true
+        ],
+        "Mbpp/773": [
+          false,
+          false
+        ],
+        "Mbpp/775": [
+          false,
+          false
+        ],
+        "Mbpp/777": [
+          false,
+          false
+        ],
+        "Mbpp/780": [
+          false,
+          false
+        ],
+        "Mbpp/778": [
+          true,
+          true
+        ],
+        "Mbpp/782": [
+          false,
+          false
+        ],
+        "Mbpp/784": [
+          false,
+          false
+        ],
+        "Mbpp/271": [
+          true,
+          true
+        ],
+        "Mbpp/785": [
+          true,
+          false
+        ],
+        "Mbpp/786": [
+          true,
+          false
+        ],
+        "Mbpp/787": [
+          false,
+          false
+        ],
+        "Mbpp/788": [
+          true,
+          true
+        ],
+        "Mbpp/792": [
+          true,
+          false
+        ],
+        "Mbpp/790": [
+          true,
+          false
+        ],
+        "Mbpp/791": [
+          true,
+          true
+        ],
+        "Mbpp/793": [
+          true,
+          true
+        ],
+        "Mbpp/794": [
+          false,
+          false
+        ],
+        "Mbpp/796": [
+          true,
+          true
+        ],
+        "Mbpp/798": [
+          true,
+          true
+        ],
+        "Mbpp/799": [
+          false,
+          false
+        ],
+        "Mbpp/800": [
+          true,
+          true
+        ],
+        "Mbpp/803": [
+          true,
+          false
+        ],
+        "Mbpp/801": [
+          false,
+          false
+        ],
+        "Mbpp/804": [
+          true,
+          true
+        ],
+        "Mbpp/805": [
+          true,
+          true
+        ],
+        "Mbpp/807": [
+          true,
+          true
+        ],
+        "Mbpp/806": [
+          true,
+          false
+        ],
+        "Mbpp/797": [
+          true,
+          true
+        ],
+        "Mbpp/809": [
+          false,
+          false
+        ],
+        "Mbpp/808": [
+          true,
+          true
+        ],
+        "Mbpp/781": [
+          true,
+          false
+        ],
+        "Mbpp/392": [
+          true,
+          true
+        ]
+      }
+    }
+  }
+}

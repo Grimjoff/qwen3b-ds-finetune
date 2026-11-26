@@ -7,13 +7,13 @@
 
 We fine-tune 3B instruction/code models with QLoRA on DS-1000 (data-science code generation) and ask how much of the gain
 is real, using a frozen family-grouped 2-fold split, a harness validated on all 1000 reference solutions, paired exact tests
-and a general-coding guardrail (sanitized HumanEval+/MBPP+). **Provisional headline (single seed, fold B, 498 problems):**
-Qwen2.5-Coder-3B-Instruct fine-tuned with our pipeline (R3) solves **43.8%** (95% CI [39.5, 48.2]) vs **37.5%** for the same
-model without fine-tuning (+6.2 pp, McNemar p = 0.0015) and **29.3%** for Qwen2.5-3B-Instruct (+14.5 pp). Few-shot and
+and a general-coding guardrail (sanitized HumanEval+/MBPP+). **Headline (final recipe, 3 seeds, fold B, 498 problems):**
+Qwen2.5-Coder-3B-Instruct fine-tuned with our pipeline solves **44.7 +- 1.0%** (mean +- sample std over seeds 42/1/2: 43.8 / 45.8 / 44.6%) vs **37.5%** for the same
+model without fine-tuning (mean +7.2 pp, each seed McNemar p < 0.002; seed-42 run R3: 43.8%, CI [39.5, 48.2], +6.2 pp, p = 0.0015) and **29.3%** for Qwen2.5-3B-Instruct (+15.4 pp on the mean). Few-shot and
 retrieved few-shot prompting give no gain (28.7-29.7%). Costs: generated tokens drop by 41% vs the Coder base (avg 26.7 vs 45.3), but HumanEval+ drops
-7.9 pp (p = 0.007) and the pooled sanitized guardrail is flagged (-3.0 pp, p = 0.048). Much of the early gain was a *style* effect
+7.9 pp in all three seeds (p = 0.004-0.007) and the pooled sanitized guardrail is -2.6 to -3.0 pp (flagged, p < 0.05, in two of three seeds). Much of the early gain was a *style* effect
 (copying the annotators' `def g` wrapper), found by per-problem analysis and removed by rewriting the training targets.
-Final recipe, seeds and the pooled 2-fold number: `TODO (after Gate D/seeds)`.
+Final recipe: `sft-mix-inline-c3b` (SFT on references, inline targets, DS-1000 + generic mix, Coder-3B base). The pooled 2-fold number: `TODO (P1.8)`.
 
 ## Motivation
 
@@ -64,10 +64,13 @@ Target styles: `raw` = DS-1000 reference solution as is, `inline` = the `def g` 
 | R2 `sft-mix-inline-q3b-s42` | 39.0% | [34.8, 43.3] | 194/498 | +9.6 [+5.2, +14.1], p < 0.001 | 27.9 |
 | `Qwen2.5-Coder-3B-Instruct` (no fine-tune) | 37.5% | [33.4, 41.9] | 187/498 | +8.2 [+4.2, +12.2], p < 0.001 | 45.3 |
 | R3 `sft-mix-inline-c3b-s42` | **43.8%** | [39.5, 48.2] | 218/498 | +14.5 [+10.0, +18.9], p < 0.001 | 26.7 |
+| R8 `sft-mix-inline-c3b-s1` (seed 1 of R3's recipe) | 45.8% | [41.5, 50.2] | 228/498 | +16.5 [+12.0, +20.9], p < 0.001 | 28.0 |
+| R9 `sft-mix-inline-c3b-s2` (seed 2 of R3's recipe) | 44.6% | [40.3, 49.0] | 222/498 | +15.3 [+10.8, +19.5], p < 0.001 | 27.6 |
 | R4 `rft-mix-c3b-s42` | 41.8% | [37.5, 46.1] | 208/498 | +12.4 [+8.2, +16.7], p < 0.001 | 30.8 |
 | R5 `sft-ds-inline-c3b-s42` (DS-1000 rows only, ~3x fewer steps) | 44.6% | [40.3, 49.0] | 222/498 | +15.3 [+10.8, +19.7], p < 0.001 | 26.8 |
 | R5b `sft-dsonlyx3-inline-c3b-s42` (DS rows x3, no generic, equal steps; overfits) | 37.3% | [33.2, 41.7] | 186/498 | +8.0 [+3.4, +12.7], p = 0.001 | 32.2 |
 
+Seeds of the final recipe (R3/R8/R9): 43.8 / 45.8 / 44.6%, **mean 44.7%, sample std 1.0 pp**; vs Coder no-fine-tune R3 30 vs 61 discordant (p = 0.0015), R8 25 vs 66 (p = 2.0e-5), R9 27 vs 62 (p = 0.00027), mean +7.2 pp. The ~1 pp seed std is the size of the single-seed ties at Gates C/D.
 Paired contrasts that carry the story (`BENCHMARK.md`, `FINDINGS.md`): R3 vs Coder no-fine-tune +6.2 pp [+2.4, +10.0] (61 vs 30 discordant, p = 0.0015); R4 vs Coder no-fine-tune +4.2 pp [+1.4, +7.0] (37 vs 16, p = 0.0055);
 R5 (DS-only) vs R3 (mix) +0.8 pp [-1.8, +3.4] (23 vs 19, p = 0.64, tie); R5 vs Coder no-fine-tune +7.0 pp (61 vs 26, p = 0.0002);
 R5b (DS x3, equal steps) vs R3 (mix) -6.4 pp [-10.4, -2.4] (36 vs 68, p = 0.0022): Gate D = mix, R5b vs Coder no-fine-tune 58 vs 59, p = 1.0;
@@ -85,6 +88,8 @@ Headline plot (pass@1 with CI vs generated tokens / latency): `TODO (P4.1 follow
 | R3 vs Coder | -7.9 pp (p = 0.007) | -0.8 pp (p = 0.743) | -3.0 pp (p = 0.048) **FLAG** |
 | R4 vs Coder | -3.0 pp (p = 0.302) | -1.1 pp (p = 0.572) | -1.7 pp (p = 0.222) |
 | R5 vs Coder | -7.3 pp (p = 0.023) | -0.5 pp (p = 0.86) | -2.6 pp (p = 0.081) |
+| R8 (seed 1) vs Coder | -7.9 pp (p = 0.007) | -0.3 pp (p = 1.000) | -2.6 pp (p = 0.103) |
+| R9 (seed 2) vs Coder | -7.9 pp (p = 0.004) | -0.8 pp (p = 0.743) | -3.0 pp (p = 0.044) **FLAG** |
 
 Reference: Coder-3B beats q3b on sanitized pooled by +4.2 pp (p = 0.042). Source: `eval_results/general/GENERAL.md`.
 
@@ -111,7 +116,7 @@ Reference: Coder-3B beats q3b on sanitized pooled by +4.2 pp (p = 0.042). Source
 | Stage | Status |
 |---|---|
 | Stage 4, **R4 RFT** (`rft-mix-c3b-s42`): train on c3b's own verified samples (k = 8, T = 0.8, fold A; pass@8 54.1%, 211/390 problems covered; 390-row set, cap 3 per problem) | done (2026-11-26). **Gate C rule (pre-registered 2026-11-26, before R4):** RFT wins only if fold B is significant (McNemar p < 0.05) and validation agrees; otherwise the sanitized pooled guardrail decides (significantly smaller drop wins); otherwise SFT on references. Result: R4 41.8% vs R3 43.8% (R4-only 35 / R3-only 45, p = 0.31), no separation; guardrail R4 vs R3 pooled p = 0.35, not significant; **Gate C = SFT on references** (tie rule). |
-| Stage 5, data mix (R5, Gate D), then seeds 1 and 2 of the final recipe | R5 (DS-only) done 2026-11-26: 44.6% vs mix 43.8%, p = 0.64 (tie), guardrail not separated, R6 skipped. R5b equal-steps control (DS x3, no generic) 37.3%, p = 0.0022 vs the mix, eval loss rises from epoch 0.5 (overfitting). **Gate D decided: mix; final recipe = R3.** Seeds 1 and 2 (R8/R9) running: `TODO (after R8/R9)`: mean +- std over 3 seeds |
+| Stage 5, data mix (R5, Gate D), then seeds 1 and 2 of the final recipe | R5 (DS-only) done 2026-11-26: 44.6% vs mix 43.8%, p = 0.64 (tie), guardrail not separated, R6 skipped. R5b equal-steps control (DS x3, no generic) 37.3%, p = 0.0022 vs the mix, eval loss rises from epoch 0.5 (overfitting). **Gate D decided: mix; final recipe = R3.** Seeds 1 and 2 (R8/R9) done 2026-11-26: 45.8% and 44.6%; mean +- std over 3 seeds 44.7 +- 1.0%, HE+ -7.9 pp in every seed |
 | Stage 6-7: held-out-library analysis, Kaggle reproduction, 2-fold pooled 1000-problem headline (P1.8), BigCodeBench | not started |
 | Phase 5: quantize the best model, report accuracy, latency and the guardrail per precision | not started (end goal) |
 | Side track: speculative decoding with an adapted draft model (Phase 6) | not reported here |
@@ -136,7 +141,7 @@ Evaluate the base model first (the report uses it for token deltas and paired te
 
 ## Limitations
 
-- **One seed (42) per configuration, greedy decoding.** Differences of a few problems are inside the CIs; seeds come after Gate D.
+- **One seed (42) per ablation arm, greedy decoding;** only the final recipe has 3 seeds (std 1.0 pp from n = 3, itself uncertain). Differences of a few problems are inside the CIs, and the Gate C/D ties are within seed noise.
 - **3B scale, one dataset family.** DS-1000 is in-domain for training, Python data science only; no 7B or non-DS check yet.
 - **One split direction so far** (train on A, test on B). The pooled 2-fold number needs a fold-B training run (P1.8).
 - **Gate B was decided by the user after seeing fold B** (the validation subset was inconclusive). "c3b" was pre-registered as the
@@ -144,7 +149,7 @@ Evaluate the base model first (the report uses it for token deltas and paired te
 - **Many tests, no multiple-comparison correction;** the three HumanEval+ p-values are from correlated runs.
 - **Ablations are incomplete:** which pipeline component fixed the Coder fine-tune is not isolated (finding 8); the early DS-1000 gain was largely format
   (Difficult-Rewrite did not improve for `Instruct_Aligned`, `BENCHMARK.md`); this is not re-checked for R3.
-- **General coding is a guardrail, not a capability claim:** the R3 flag shows a real cost (HumanEval+ -7.9 pp).
+- **General coding is a guardrail, not a capability claim:** the HumanEval+ drop (-7.9 pp) reproduces in all three seeds; the pooled flag is borderline (2 of 3 seeds).
 - **Harness:** 16-bit weights, `max_new_tokens=256`; results from other `HARNESS_VERSION`s are excluded from the report.
 
 ## Repository layout

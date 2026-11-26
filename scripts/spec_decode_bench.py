@@ -92,10 +92,17 @@ def main():
         plain_tasks.append(p); spec_tasks.append(s)
         if n < args.crosscheck_hf and draft_model is not None:
             inp = torch.tensor([ids], device="cuda")
-            out = model.generate(input_ids=inp, assistant_model=draft_model, max_new_tokens=args.max_new_tokens,
-                                 do_sample=False, eos_token_id=stop_ids)[0][len(ids):].tolist()
-            out, _ = sd._trim_at_stop(out, stop, args.max_new_tokens)
-            hf_checks.append({"dataset_index": idx, "matches_spec_loop": out == toks})
+            try:
+                out = model.generate(input_ids=inp, assistant_model=draft_model, max_new_tokens=args.max_new_tokens,
+                                     do_sample=False, eos_token_id=stop_ids)[0][len(ids):].tolist()
+                out, _ = sd._trim_at_stop(out, stop, args.max_new_tokens)
+                hf_checks.append({"dataset_index": idx, "matches_spec_loop": out == toks})
+            except (AttributeError, TypeError) as e:
+                # Unsloth-patched generate returns tuple caches, which HF assisted decoding cannot crop
+                # ('tuple' object has no attribute 'crop'); record it and keep the own-loop result.
+                print(f"  HF crosscheck unavailable: {type(e).__name__}: {e}")
+                hf_checks.append({"dataset_index": idx, "matches_spec_loop": None, "error": f"{type(e).__name__}: {e}"})
+                args.crosscheck_hf = 0
         mm = "" if s["matches_plain_greedy"] else "  MISMATCH@%d" % s["first_mismatch"]
         print(f"[{n + 1}/{len(indices)}] toks {s['generated_tokens']} alpha {s['alpha']} "
               f"tok/pass {s['tokens_per_target_pass']:.2f} | plain {p['total']:.2f}s spec {s['total']:.2f}s{mm}")
@@ -108,7 +115,8 @@ def main():
             "subset": {"file": SPLIT_PATH.name, "seed": sd.SUBSET_SEED, "n": len(subset), "dataset_indices": subset},
             "harness_version": ev.HARNESS_VERSION, "timestamp": datetime.now().isoformat(),
             "warmup_runs": args.warmup_runs, "provenance": provenance(),
-            "hf_crosscheck": {"n": len(hf_checks), "mismatches": sum(not c["matches_spec_loop"] for c in hf_checks),
+            "hf_crosscheck": {"n": len(hf_checks), "mismatches": sum(c["matches_spec_loop"] is False for c in hf_checks),
+                              "errors": sum("error" in c for c in hf_checks),
                               "details": hf_checks}}
     rec = sd.build_record(meta, spec_tasks, args.num_draft, plain_tasks)
     if args.scope == "fold":  # latency numbers are only comparable on the fixed subset
