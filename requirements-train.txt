@@ -4,15 +4,16 @@
 #   py -3.11 -m venv .venv
 #   .venv\Scripts\python -m pip install -r requirements-train.txt
 # DS-1000 test execution uses a separate env: requirements-exec.txt.
-# Known: Unsloth warns about torchao 0.18.0 vs torch 2.6.0. Not fixed yet (needs a GPU session to verify);
-# see TASKS.md P3.2.
+# torchao is pinned below 0.14: 0.18.0 needs torch >= 2.11 and makes `import peft` fail on a clean install
+# (torch 2.6.0). Verified in a fresh venv 2026-11-26 (pip check clean, CPU tests pass); see TASKS.md P3.2.
+# requirements-train.lock.txt is an older freeze of .venv and still lists torchao==0.18.0.
 --extra-index-url https://download.pytorch.org/whl/cu124
 torch==2.6.0+cu124
 torchvision==0.21.0+cu124
 torchaudio==2.6.0+cu124
 triton-windows==3.2.0.post18
 xformers==0.0.29.post2
-torchao==0.18.0
+torchao==0.13.0
 transformers==5.17.0
 trl==1.15.0
 peft==0.21.2
