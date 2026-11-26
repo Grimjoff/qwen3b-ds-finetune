@@ -24,6 +24,7 @@ from __future__ import annotations
 import argparse
 from datetime import datetime
 import json
+import os
 import platform
 import subprocess
 import sys
@@ -259,7 +260,10 @@ if __name__ == "__main__":
     ap.add_argument("--score", type=str, default=None, metavar="DIR", help="Only score an existing samples dir (Linux)")
     ap.add_argument("--base", default=None, help="Force one base tag for all paired tests in --report (default: each run vs its own base)")
     ap.add_argument("--report", action="store_true", help="Print the tables from scored runs")
+    ap.add_argument("--keep_merged", action="store_true", help="keep the on-demand rebuilt models/_tmp_<run> after exit")
     a = ap.parse_args()
+    if a.keep_merged:
+        os.environ["MODELQUANT_KEEP_MERGED"] = "1"
     if a.report:
         print(report(a.base))
     elif a.sanitize:

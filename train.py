@@ -73,6 +73,7 @@ def main():
     from datasets import Dataset
     from transformers import TrainingArguments
     from trl import SFTTrainer
+    from modelquant.merged_cache import merge_adapter, write_fingerprint
 
     t, lo = cfg["train"], cfg["lora"]
     model, tokenizer = FastLanguageModel.from_pretrained(
@@ -118,25 +119,29 @@ def main():
     gc.collect()
     torch.cuda.empty_cache()
 
-    merge_model, merge_tok = FastLanguageModel.from_pretrained(
-        model_name=str(adapter_tmp), max_seq_length=cfg["max_seq_length"], load_in_4bit=True)
-    merge_model.save_pretrained_merged(str(paths["model"]), merge_tok, save_method="merged_16bit")
-    del merge_model
-    gc.collect()
-    torch.cuda.empty_cache()
+    # Same function the on-demand rebuild uses (modelquant/merged_cache.py), so rebuilt merges match bytewise.
+    merge_adapter(adapter_tmp, paths["model"], cfg["max_seq_length"])
+    write_fingerprint(paths["model"], paths["run_dir"] / "merged_sha256.json")
 
     paths["adapter"].parent.mkdir(parents=True, exist_ok=True)
     shutil.rmtree(paths["adapter"], ignore_errors=True)
     shutil.move(str(adapter_tmp), str(paths["adapter"]))
     print(f"Adapter: {paths['adapter']}  Merged model: {paths['model']}")
 
-    if args.eval:
-        name = cfg["run_name"]
-        for cmd in ([sys.executable, "eval_ds1000.py", "--model", str(paths["model"]), "--tag", name],
-                    [sys.executable, "eval_general.py", "--model", str(paths["model"]), "--tag", name]):
-            print("Running:", " ".join(cmd))
-            subprocess.run(cmd, check=True)
-        print("General samples written; score them with scripts/score_general_docker.ps1 (see TASKS.md P1.4).")
+    try:
+        if args.eval:
+            name = cfg["run_name"]
+            for cmd in ([sys.executable, "eval_ds1000.py", "--model", str(paths["model"]), "--tag", name],
+                        [sys.executable, "eval_general.py", "--model", str(paths["model"]), "--tag", name]):
+                print("Running:", " ".join(cmd))
+                subprocess.run(cmd, check=True)
+            print("General samples written; score them with scripts/score_general_docker.ps1 (see TASKS.md P1.4).")
+    finally:
+        if cfg["keep_merged"]:
+            print(f"keep_merged: keeping {paths['model']}")
+        else:  # adapter-only storage: rebuild on demand with scripts/rebuild_merged.py or any eval --model models/<run>
+            shutil.rmtree(paths["model"], ignore_errors=True)
+            print(f"Merged model deleted (adapter-only storage; sha256 in {paths['run_dir'] / 'merged_sha256.json'})")
 
 
 if __name__ == "__main__":

@@ -32,6 +32,8 @@ def main():
     parser.add_argument("--load_in_4bit", action="store_true", help="Load 4-bit (default is 16-bit, like eval)")
     args = parser.parse_args()
 
+    from modelquant.merged_cache import resolve_for_load  # adapter-only storage: rebuilt on demand, deleted at exit
+    args.model = resolve_for_load(args.model)
     print(f"Loading model: {args.model} ({'4-bit' if args.load_in_4bit else '16-bit'})...")
     model, tokenizer = FastLanguageModel.from_pretrained(
         model_name=args.model,

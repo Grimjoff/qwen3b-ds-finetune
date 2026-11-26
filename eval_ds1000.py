@@ -687,7 +687,13 @@ def generate_benchmark_report(
 # --- Model loading / generation --------------------------------------------------------------
 
 def load_model(model_path: str, load_in_4bit: bool):
-    """Load model + tokenizer for inference. Returns (model, tokenizer, stop_token_ids)."""
+    """Load model + tokenizer for inference. Returns (model, tokenizer, stop_token_ids).
+
+    A missing `models/<run>` with an existing `adapters/<run>` is rebuilt on demand (adapter-only storage) and
+    deleted at process exit; recorded model names/tags keep using the original path.
+    """
+    from modelquant.merged_cache import resolve_for_load
+    model_path = resolve_for_load(model_path)
     print(f"Loading model: {model_path} ({_precision(load_in_4bit)})...")
     model, tokenizer = FastLanguageModel.from_pretrained(
         model_name=model_path,
@@ -1076,7 +1082,11 @@ if __name__ == "__main__":
     parser.add_argument("--rescore", type=str, default=None, metavar="JSON",
                         help="Re-run the tests on the stored raw outputs of an accuracy result JSON (no model needed)")
     parser.add_argument("--generate_report", action="store_true", help="Only generate BENCHMARK.md from existing JSON files")
+    parser.add_argument("--keep_merged", action="store_true",
+                        help="adapter-only storage: keep the on-demand rebuilt models/_tmp_<run> after exit")
     args = parser.parse_args()
+    if args.keep_merged:
+        os.environ["MODELQUANT_KEEP_MERGED"] = "1"
 
     exec_python = Path(args.exec_python) if args.exec_python else None
     if args.generate_report:

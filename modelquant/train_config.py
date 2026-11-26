@@ -14,6 +14,7 @@ DEFAULTS = {
     "base_model": "unsloth/Qwen2.5-3B-Instruct",
     "seed": 42,
     "max_seq_length": 2048,
+    "keep_merged": False,                 # keep models/<run> after train (+ --eval); default: adapter-only storage
     "data": {
         "sources": ["ds1000", "generic_curated"],
         "fold": "A",
@@ -50,6 +51,8 @@ def validate(cfg: dict) -> dict:
     unknown = set(cfg) - set(DEFAULTS)
     if unknown:
         raise ValueError(f"unknown config keys: {sorted(unknown)}")
+    if not isinstance(cfg.get("keep_merged"), bool):
+        raise ValueError("keep_merged must be true or false")
     name = cfg.get("run_name")
     if not name or not RUN_NAME_RE.match(str(name)):
         raise ValueError(f"run_name missing or not a plain name: {name!r}")
