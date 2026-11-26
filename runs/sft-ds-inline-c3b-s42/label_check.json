@@ -1,0 +1,6 @@
+{
+  "checked": 8,
+  "supervised_tokens": 345,
+  "total_tokens": 2940,
+  "example_supervised_text": "    from sklearn.preprocessing import MultiLabelBinarizer\n\n    new_features = MultiLabelBinarizer().fit_transform(features)\n\n    return new_features<|im_end|>"
+}

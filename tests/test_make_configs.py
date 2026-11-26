@@ -85,3 +85,10 @@ def test_all_arms_validate_when_patched(tmp_path):
         assert len(files) == 5
         for f in files:
             assert load_config(f)["run_name"] == f.stem
+
+
+def test_dsonlyx3_is_ds_rows_x3_without_generic():
+    mix, _ = _mix("sft")
+    out = mc.derive(mix, "dsonlyx3", "sft", "c3b", "inline")
+    assert out["run_name"] == "sft-dsonlyx3-inline-c3b-s42"
+    assert out["data"]["sources"] == ["ds1000"] and out["data"]["repeat"] == {"ds1000": 3}

@@ -8,6 +8,7 @@ scripts/patches/rft-configs/), so it is identical to its mix arm except for the 
 Arms (`--run` is a shortcut for one or more arms):
   ds          R5   DS-1000/RFT rows only (no generic rows)                        works on the current code (sft)
   dsx3        R6   DS rows repeated x3 + curated generic                          needs p2.3-data-options.patch
+  dsonlyx3    -    DS rows repeated x3, no generic (Gate D equal-steps control)
   generic     R6   generic rows only                                              works on the current code
   nonumpy     R10  final recipe without Numpy rows (held-out library)             needs p2.3-data-options.patch
   sizematched R11  final recipe minus as many random non-Numpy rows as Numpy has  needs p2.3-data-options.patch
@@ -31,7 +32,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))   # so `python scripts/make_configs.py` finds the modelquant package
 STAGED = ROOT / "scripts" / "patches" / "rft-configs"
 BASES = {"q3b": "unsloth/Qwen2.5-3B-Instruct", "c3b": "unsloth/Qwen2.5-Coder-3B-Instruct"}
-ARMS = ("ds", "dsx3", "generic", "nonumpy", "sizematched", "seed")
+ARMS = ("ds", "dsx3", "dsonlyx3", "generic", "nonumpy", "sizematched", "seed")
 RUNS = {"R5": ["ds"], "R6": ["dsx3", "generic"], "R10": ["nonumpy"], "R11": ["sizematched"]}
 NEW_KEYS = ("repeat", "exclude_libraries", "drop_random_like")
 P24 = "scripts/patches/p2.4-rft-source.patch"
@@ -72,6 +73,10 @@ def derive(cfg: dict, arm: str, method: str, base: str, style: str, data: str = 
         d["sources"] = mix_sources
         d["repeat"] = {ds_src: 3}
         tag = "dsx3"
+    elif arm == "dsonlyx3":       # Gate D equal-steps control: DS rows x3, no generic rows (~ mix step count)
+        d["sources"] = [ds_src]
+        d["repeat"] = {ds_src: 3}
+        tag = "dsonlyx3"
     elif arm == "generic":
         d["sources"] = [s for s in mix_sources if s.startswith("generic")]
         d["validation"] = False      # validation needs a ds1000/rft source; val_curve.py still evaluates checkpoints
