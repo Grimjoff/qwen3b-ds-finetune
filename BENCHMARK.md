@@ -127,15 +127,39 @@
 | `Instruct_Aligned` | 16bit | 50 | 30.0 | 0.136 | 32.5 | 1.05 | 1.04 | 1.76 | 6109 MB | NVIDIA GeForce RTX 3070 |
 | `Qwen2.5-3B-Instruct` | 16bit | 50 | 48.0 | 0.158 | 32.8 | 1.65 | 0.99 | 5.56 | 6109 MB | NVIDIA GeForce RTX 3070 |
 
-## Speculative decoding (P6.1)
+## Speculative decoding (P6.1, P6.2)
 
 > Own greedy draft/verify loop, batch size 1, `max_new_tokens=256`, harness `2026-11-18-p0`. alpha = accepted / proposed draft tokens (micro average, bootstrap CI over problems); speed-up = plain greedy latency / speculative latency (paired bootstrap; < 1 means slower). `fold` rows cover all of fold B (latency shown for every problem), `subset` rows the fixed 50-problem latency subset. Lossless mismatches = problems whose speculative output differs from plain greedy (bf16 near-ties between Unsloth's single-token decode kernel and the multi-token verify pass; deterministic, see FINDINGS.md). Source: `eval_results/spec/`, `scripts/spec_decode_bench.py`.
 
-| Target | Draft | k | Scope (n) | alpha [95% CI] | Tokens / target pass | Latency speed-up [95% CI] | Lossless mismatches | Peak VRAM |
-| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| `Instruct_Aligned` (16bit) | Qwen2.5-0.5B-Instruct | 4 | fold (498) | 0.602 [0.584, 0.622] | 2.89 | 0.798 [0.770, 0.828] | 53/498 | 7.26 GB |
-| `Instruct_Aligned` (16bit) | Qwen2.5-0.5B-Instruct | 4 | subset (50) | 0.619 [0.559, 0.680] | 2.89 | 0.823 [0.768, 0.874] | 2/50 | 7.26 GB |
-| `Instruct_Aligned` (16bit) | prompt lookup | 4 | subset (50) | 0.207 [0.162, 0.259] | 1.37 | 1.234 [1.149, 1.338] | 8/50 | 6.31 GB |
+| Target | Draft | k | Scope (n) | alpha [95% CI] | Tokens / target pass | Latency speed-up [95% CI] | Decode tok/s p50 | Latency p50 / p95 (s) | Lossless mismatches | Peak VRAM |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| `Instruct_Aligned` (16bit) | Qwen2.5-0.5B-Instruct | 4 | fold (498) | 0.602 [0.584, 0.622] | 2.89 | 0.798 [0.770, 0.828] | 21.5 | 1.22/2.99 | 53/498 | 7.26 GB |
+| `Instruct_Aligned` (16bit) | Qwen2.5-0.5B-Instruct | 4 | subset (50) | 0.619 [0.559, 0.680] | 2.89 | 0.823 [0.768, 0.874] | 22.6 | 1.24/2.28 | 2/50 | 7.26 GB |
+| `Instruct_Aligned` (16bit) | prompt lookup | 4 | subset (50) | 0.207 [0.162, 0.259] | 1.37 | 1.234 [1.149, 1.338] | 32.2 | 0.69/1.61 | 8/50 | 6.31 GB |
+| `Qwen2.5-3B-Instruct` (16bit) | Qwen2.5-0.5B-Instruct | 2 | subset (50) | 0.728 [0.689, 0.767] | 2.30 | 0.970 [0.838, 1.135] | 25.6 | 1.13/5.40 | 13/50 | 7.26 GB |
+| `Qwen2.5-3B-Instruct` (16bit) | Qwen2.5-0.5B-Instruct | 4 | subset (50) | 0.603 [0.550, 0.656] | 3.06 | 0.877 [0.747, 1.028] | 22.5 | 1.24/6.85 | 17/50 | 7.26 GB |
+| `Qwen2.5-3B-Instruct` (16bit) | Qwen2.5-0.5B-Instruct | 6 | subset (50) | 0.510 [0.451, 0.571] | 3.54 | 0.768 [0.644, 0.911] | 20.3 | 1.41/7.57 | 17/50 | 7.26 GB |
+| `Qwen2.5-3B-Instruct` (16bit) | Qwen2.5-0.5B-Instruct | 8 | subset (50) | 0.428 [0.376, 0.485] | 3.80 | 0.667 [0.552, 0.795] | 17.2 | 1.64/8.81 | 17/50 | 7.26 GB |
+| `Qwen2.5-3B-Instruct` (16bit) | Qwen2.5-1.5B-Instruct (4-bit) | 2 | subset (50) | 0.733 [0.693, 0.771] | 2.30 | 0.887 [0.763, 1.042] | 23.2 | 1.24/5.79 | 13/50 | 7.50 GB |
+| `Qwen2.5-3B-Instruct` (16bit) | Qwen2.5-1.5B-Instruct (4-bit) | 4 | subset (50) | 0.597 [0.532, 0.659] | 3.06 | 0.791 [0.665, 0.933] | 20.2 | 1.44/7.55 | 17/50 | 7.50 GB |
+| `Qwen2.5-3B-Instruct` (16bit) | Qwen2.5-1.5B-Instruct (4-bit) | 6 | subset (50) | 0.510 [0.450, 0.572] | 3.54 | 0.676 [0.558, 0.805] | 17.4 | 1.62/9.24 | 17/50 | 7.50 GB |
+| `Qwen2.5-3B-Instruct` (16bit) | Qwen2.5-1.5B-Instruct (4-bit) | 8 | subset (50) | 0.441 [0.379, 0.506] | 3.90 | 0.596 [0.487, 0.717] | 15.4 | 1.87/9.97 | 17/50 | 7.50 GB |
+| `Qwen2.5-3B-Instruct` (16bit) | prompt lookup | 2 | subset (50) | 0.276 [0.238, 0.319] | 1.31 | 1.274 [1.100, 1.517] | 32.4 | 0.86/4.52 | 12/50 | 6.31 GB |
+| `Qwen2.5-3B-Instruct` (16bit) | prompt lookup | 4 | subset (50) | 0.172 [0.148, 0.200] | 1.38 | 1.257 [1.117, 1.445] | 32.8 | 0.86/4.71 | 13/50 | 6.31 GB |
+| `Qwen2.5-3B-Instruct` (16bit) | prompt lookup | 6 | subset (50) | 0.124 [0.106, 0.146] | 1.41 | 1.284 [1.141, 1.465] | 33.4 | 0.83/4.66 | 13/50 | 6.31 GB |
+| `Qwen2.5-3B-Instruct` (16bit) | prompt lookup | 8 | subset (50) | 0.098 [0.083, 0.116] | 1.42 | 1.301 [1.155, 1.491] | 33.0 | 0.86/4.49 | 13/50 | 6.31 GB |
+| `sft-mix-inline-c3b-s42` (16bit) | Qwen2.5-0.5B-Instruct | 2 | subset (50) | 0.792 [0.752, 0.828] | 2.27 | 0.928 [0.883, 0.974] | 25.8 | 0.91/2.24 | 3/50 | 7.26 GB |
+| `sft-mix-inline-c3b-s42` (16bit) | Qwen2.5-0.5B-Instruct | 4 | subset (50) | 0.670 [0.611, 0.722] | 3.02 | 0.829 [0.769, 0.890] | 23.3 | 1.01/2.54 | 4/50 | 7.26 GB |
+| `sft-mix-inline-c3b-s42` (16bit) | Qwen2.5-0.5B-Instruct | 6 | subset (50) | 0.592 [0.531, 0.649] | 3.59 | 0.755 [0.698, 0.817] | 21.0 | 1.05/2.65 | 4/50 | 7.26 GB |
+| `sft-mix-inline-c3b-s42` (16bit) | Qwen2.5-0.5B-Instruct | 8 | subset (50) | 0.521 [0.460, 0.580] | 3.91 | 0.658 [0.567, 0.744] | 14.8 | 1.49/3.89 | 4/50 | 7.26 GB |
+| `sft-mix-inline-c3b-s42` (16bit) | Qwen2.5-1.5B-Instruct (4-bit) | 2 | subset (50) | 0.766 [0.715, 0.816] | 2.24 | 0.784 [0.741, 0.824] | 15.0 | 1.64/3.69 | 3/50 | 7.50 GB |
+| `sft-mix-inline-c3b-s42` (16bit) | Qwen2.5-1.5B-Instruct (4-bit) | 4 | subset (50) | 0.670 [0.606, 0.730] | 3.00 | 0.561 [0.527, 0.597] | 11.0 | 2.39/4.51 | 4/50 | 7.50 GB |
+| `sft-mix-inline-c3b-s42` (16bit) | Qwen2.5-1.5B-Instruct (4-bit) | 6 | subset (50) | 0.575 [0.511, 0.638] | 3.49 | 0.521 [0.486, 0.555] | 8.8 | 2.83/6.10 | 4/50 | 7.50 GB |
+| `sft-mix-inline-c3b-s42` (16bit) | Qwen2.5-1.5B-Instruct (4-bit) | 8 | subset (50) | 0.488 [0.426, 0.555] | 3.78 | 0.473 [0.439, 0.510] | 8.9 | 2.91/5.57 | 4/50 | 7.50 GB |
+| `sft-mix-inline-c3b-s42` (16bit) | prompt lookup | 2 | subset (50) | 0.377 [0.302, 0.441] | 1.39 | 1.235 [1.161, 1.316] | 31.6 | 0.71/1.46 | 3/50 | 6.31 GB |
+| `sft-mix-inline-c3b-s42` (16bit) | prompt lookup | 4 | subset (50) | 0.246 [0.194, 0.298] | 1.49 | 1.318 [1.211, 1.429] | 33.0 | 0.66/1.59 | 3/50 | 6.31 GB |
+| `sft-mix-inline-c3b-s42` (16bit) | prompt lookup | 6 | subset (50) | 0.181 [0.140, 0.226] | 1.53 | 1.359 [1.230, 1.508] | 32.6 | 0.63/1.57 | 3/50 | 6.31 GB |
+| `sft-mix-inline-c3b-s42` (16bit) | prompt lookup | 8 | subset (50) | 0.150 [0.114, 0.192] | 1.56 | 1.380 [1.236, 1.550] | 32.9 | 0.63/1.54 | 3/50 | 6.31 GB |
 
 ## Failure Taxonomy
 
@@ -296,4 +320,4 @@
 - **Execution Testing**: Code verified against original DS-1000 test cases with strict assertion checks, each problem in its own process and temp working dir (run in parallel, CPU cores - 1 workers), using a Python 3.10 interpreter pinned to the official DS-1000 library versions (pandas 1.5.3, numpy 1.26.4, ...; see `requirements-exec.txt`). Interpreter and library versions are recorded in each result JSON (`metadata.exec_env`).
 - **Harness validation**: the unmodified DS-1000 reference solutions run through the same extract/fit/execute path as model outputs: **1000/1000 pass** (checked 2026-11-18; `scripts/check_references.py`), so the harness itself caps no model's score.
 
-*Report generated automatically on 2026-11-26 17:45:09.*
+*Report generated automatically on 2026-11-26 19:15:24.*

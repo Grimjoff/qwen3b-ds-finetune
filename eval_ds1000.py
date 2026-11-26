@@ -548,7 +548,7 @@ def _spec_section(spec_dir: Path) -> list[str]:
     table = spec_table_lines(recs)
     if not table:
         return []
-    return ["", "## Speculative decoding (P6.1)", "",
+    return ["", "## Speculative decoding (P6.1, P6.2)", "",
             "> Own greedy draft/verify loop, batch size 1, `max_new_tokens=256`, harness `2026-11-18-p0`. alpha = accepted / proposed "
             "draft tokens (micro average, bootstrap CI over problems); speed-up = plain greedy latency / speculative latency "
             "(paired bootstrap; < 1 means slower). `fold` rows cover all of fold B (latency shown for every problem), `subset` rows the "

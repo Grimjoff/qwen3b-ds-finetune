@@ -324,7 +324,8 @@ def _rec(draft, mode, scope="subset", p4=False, mism=2):
     return {"metadata": {"target": "models/T", "draft": draft, "draft_mode": mode, "num_draft": 4, "scope": scope,
                          "precision": "16bit", "draft_precision": "4bit" if p4 else "16bit"},
             "summary": {"spec": {"n_problems": 50, "alpha": 0.6, "alpha_ci95": [0.5, 0.7], "tokens_per_target_pass": 2.5,
-                                 "lossless_checked": 50, "lossless_mismatches": mism, "peak_vram_mb": 7168.0},
+                                 "lossless_checked": 50, "lossless_mismatches": mism, "peak_vram_mb": 7168.0,
+                                 "decode_tps_p50": 33.04, "latency_p50_sec": 0.856, "latency_p95_sec": 4.49},
                         "speedup": {"latency_speedup": 0.8, "latency_speedup_ci95": [0.7, 0.9]}}}
 
 
@@ -334,3 +335,4 @@ def test_spec_table_lines():
     t = sd.spec_table_lines([_rec("unsloth/D", "model", p4=True), _rec(None, "prompt_lookup", mism=None)])
     assert len(t) == 4 and t[0].startswith("| Target")
     assert "D (4-bit)" in t[2] and "prompt lookup" in t[3] and "n/a" in t[3]  # sorted by draft name
+    assert "33.0" in t[2] and "0.86 / 4.49" not in t[2] and "0.86/4.49" in t[2]

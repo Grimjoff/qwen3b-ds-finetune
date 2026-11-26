@@ -296,9 +296,17 @@ def _fmt_ci(x, ci, nd=3) -> str:
     return f"{x:.{nd}f} [{ci[0]:.{nd}f}, {ci[1]:.{nd}f}]" if x is not None and ci else "n/a"
 
 
+def _num(x, nd=1, sep=None, y=None) -> str:
+    """Format a number (or `x sep y`) with `nd` decimals; n/a if missing (older result files)."""
+    if x is None or (sep and y is None):
+        return "n/a"
+    return f"{x:.{nd}f}" + (f"{sep}{y:.{nd}f}" if sep else "")
+
+
 def spec_table_lines(recs: list[dict]) -> list[str]:
     """Markdown table for the BENCHMARK.md speculative-decoding section (empty list if there are no records).
-    One row per result record (`fold`/`subset` scope), sorted by target, draft, k, scope."""
+    One row per result record (`fold`/`subset` scope), sorted by target, draft, k, scope. Includes decode tok/s p50
+    and latency p50/p95 of the speculative runs (P6.2)."""
     rows = []
     for r in recs:
         m, s = r["metadata"], r["summary"]
@@ -317,13 +325,14 @@ def spec_table_lines(recs: list[dict]) -> list[str]:
             f"{m['scope']} ({n})", _fmt_ci(sp.get("alpha"), sp.get("alpha_ci95")),
             f"{sp['tokens_per_target_pass']:.2f}",
             _fmt_ci(sd_.get("latency_speedup"), sd_.get("latency_speedup_ci95")),
+            _num(sp.get("decode_tps_p50"), 1), _num(sp.get("latency_p50_sec"), 2, "/", sp.get("latency_p95_sec")),
             f"{mism}/{sp.get('lossless_checked', n)}" if mism is not None else "n/a",
             f"{sp['peak_vram_mb'] / 1024:.2f} GB"]))
     if not rows:
         return []
     out = ["| Target | Draft | k | Scope (n) | alpha [95% CI] | Tokens / target pass | Latency speed-up [95% CI] "
-           "| Lossless mismatches | Peak VRAM |",
-           "| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |"]
+           "| Decode tok/s p50 | Latency p50 / p95 (s) | Lossless mismatches | Peak VRAM |",
+           "| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |"]
     out += ["| " + " | ".join(r[4]) + " |" for r in sorted(rows, key=lambda r: r[:4])]
     return out
 

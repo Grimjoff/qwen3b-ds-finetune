@@ -120,7 +120,7 @@ Reference: Coder-3B beats q3b on sanitized pooled by +4.2 pp (p = 0.042). Source
 | Stage 6 (P2.10 held-out Numpy, R10/R11): **done 2026-11-26.** Final recipe without any Numpy training rows (85 removed): 43.4% overall (216/498) vs 43.8% with them (p = 0.86); on the 110 Numpy problems held-out 55 = in-domain 55 (50.0%; base 48 = 43.6%), size-matched 52, wrapper rate 0%. The gain transfers to a library never trained on (format / cross-library). Caveat: on n = 110 even the in-domain gain is p = 0.118, so effects below ~6-7 pp are undetectable; single seed. Table: `eval_results/library_report_numpy.md` | done |
 | Stage 7: Kaggle reproduction, 2-fold pooled 1000-problem headline (P1.8), BigCodeBench | not started |
 | Phase 5: quantize the best model, report accuracy, latency and the guardrail per precision | not started (end goal) |
-| Side track: speculative decoding with an adapted draft model (Phase 6) | not reported here |
+| Side track: speculative decoding (Phase 6) | P6.1/P6.2 done: prompt lookup is 1.38x faster on the final recipe (R3, subset n = 50), 0.5B/1.5B draft models are slower (0.47-0.97x, overhead-bound at batch 1); draft adaptation (P6.3) on hold |
 
 ## Reproduce
 
