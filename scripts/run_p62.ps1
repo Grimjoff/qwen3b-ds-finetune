@@ -29,7 +29,7 @@ $r3 = "sft-mix-inline-c3b-s42"
 $r3Dir = "models\$r3"
 $r3Built = $false
 if (-not (Test-Path $r3Dir)) {
-    Invoke-Step "rebuild_r3" @("scripts\rebuild_merged.py", $r3, "--out", $r3Dir)
+    Invoke-Step "rebuild_r3" @("scripts\rebuild_merged.py", $r3, "--out", $r3Dir, "--verify")
     $r3Built = Test-Path $r3Dir
 }
 
