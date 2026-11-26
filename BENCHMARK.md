@@ -12,6 +12,7 @@
 | **`rft-mix-c3b-s42`** | 16bit | **41.8%** | [37.5, 46.1] | 208/498 | 30.8 | 21.0 | -39.6% | -39.1% | **-18.3%** | 99.6% | 2026-11-18-p0 | 2026-11-26 |
 | **`sft-mix-inline-q3b-s42`** | 16bit | **39.0%** | [34.8, 43.3] | 194/498 | 27.9 | 21.0 | -45.3% | -39.1% | **-25.5%** | 100.0% | 2026-11-18-p0 | 2026-11-25 |
 | **`Qwen2.5-Coder-3B-Instruct`** | 16bit | **37.5%** | [33.4, 41.9] | 187/498 | 45.3 | 27.0 | -11.2% | -21.7% | **+20.0%** | 98.4% | 2026-11-18-p0 | 2026-11-18 |
+| **`sft-dsonlyx3-inline-c3b-s42`** | 16bit | **37.4%** | [33.2, 41.7] | 186/498 | 32.2 | 23.0 | -36.9% | -33.3% | **-11.9%** | 99.8% | 2026-11-18-p0 | 2026-11-26 |
 | **`sft-mix-raw-q3b-s42`** | 16bit | **36.1%** | [32.0, 40.5] | 180/498 | 30.8 | 27.0 | -39.6% | -21.7% | **-12.2%** | 100.0% | 2026-11-18-p0 | 2026-11-25 |
 | **`Instruct_Aligned`** | 16bit | **33.5%** | [29.5, 37.8] | 167/498 | 29.9 | 27.0 | -41.4% | -21.7% | **-12.6%** | 100.0% | 2026-11-18-p0 | 2026-11-18 |
 | **`Qwen2.5-3B-Instruct-3shot`** | 16bit | **29.7%** | [25.9, 33.9] | 148/498 | 158.0 | 79.0 | +209.8% | +129.0% | **+324.0%** | 100.0% | 2026-11-18-p0 | 2026-11-25 |
@@ -33,6 +34,7 @@
 | `rft-mix-c3b-s42` | 41.8 | [37.5, 46.1] | 116 | 92 | 30 | 0.000 * | +12.4 [+8.2, +16.7] |
 | `sft-mix-inline-q3b-s42` | 39.0 | [34.8, 43.3] | 105 | 89 | 41 | 0.000 * | +9.6 [+5.2, +14.1] |
 | `Qwen2.5-Coder-3B-Instruct` | 37.5 | [33.4, 41.9] | 113 | 74 | 33 | 0.000 * | +8.2 [+4.2, +12.2] |
+| `sft-dsonlyx3-inline-c3b-s42` | 37.4 | [33.2, 41.7] | 97 | 89 | 49 | 0.001 * | +8.0 [+3.4, +12.7] |
 | `sft-mix-raw-q3b-s42` | 36.1 | [32.0, 40.5] | 96 | 84 | 50 | 0.004 * | +6.8 [+2.2, +11.2] |
 | `Instruct_Aligned` | 33.5 | [29.5, 37.8] | 94 | 73 | 52 | 0.073 | +4.2 [-0.2, +8.6] |
 | `Qwen2.5-3B-Instruct-3shot` | 29.7 | [25.9, 33.9] | 99 | 49 | 47 | 0.919 | +0.4 [-3.4, +4.2] |
@@ -67,6 +69,10 @@
 | `Qwen2.5-Coder-3B-Instruct` | Origin | 45.1% | [38.8, 51.6] | 102/226 |
 | `Qwen2.5-Coder-3B-Instruct` | Semantic | 40.5% | [32.0, 49.6] | 47/116 |
 | `Qwen2.5-Coder-3B-Instruct` | Surface | 31.6% | [22.2, 42.7] | 24/76 |
+| `sft-dsonlyx3-inline-c3b-s42` | Difficult-Rewrite | 17.5% | [10.7, 27.3] | 14/80 |
+| `sft-dsonlyx3-inline-c3b-s42` | Origin | 42.0% | [35.8, 48.6] | 95/226 |
+| `sft-dsonlyx3-inline-c3b-s42` | Semantic | 40.5% | [32.0, 49.6] | 47/116 |
+| `sft-dsonlyx3-inline-c3b-s42` | Surface | 39.5% | [29.2, 50.7] | 30/76 |
 | `sft-mix-raw-q3b-s42` | Difficult-Rewrite | 10.0% | [5.2, 18.5] | 8/80 |
 | `sft-mix-raw-q3b-s42` | Origin | 42.0% | [35.8, 48.6] | 95/226 |
 | `sft-mix-raw-q3b-s42` | Semantic | 36.2% | [28.0, 45.3] | 42/116 |
@@ -106,6 +112,7 @@
 | `rft-mix-c3b-s42` | 5 | 176 | 109 | 0 |
 | `sft-mix-inline-q3b-s42` | 1 | 185 | 118 | 0 |
 | `Qwen2.5-Coder-3B-Instruct` | 7 | 199 | 105 | 0 |
+| `sft-dsonlyx3-inline-c3b-s42` | 2 | 188 | 122 | 0 |
 | `sft-mix-raw-q3b-s42` | 0 | 195 | 123 | 0 |
 | `Instruct_Aligned` | 1 | 216 | 114 | 0 |
 | `Qwen2.5-3B-Instruct-3shot` | 2 | 211 | 137 | 0 |
@@ -121,6 +128,7 @@
 | `rft-mix-c3b-s42` | AssertionError (176), NameError (28), ValueError (26), TypeError (23), AttributeError (8) |
 | `sft-mix-inline-q3b-s42` | AssertionError (185), ValueError (28), NameError (23), TypeError (21), AttributeError (11) |
 | `Qwen2.5-Coder-3B-Instruct` | AssertionError (199), NameError (29), ValueError (25), TypeError (22), AttributeError (13) |
+| `sft-dsonlyx3-inline-c3b-s42` | AssertionError (188), ValueError (44), TypeError (25), AttributeError (19), NameError (12) |
 | `sft-mix-raw-q3b-s42` | AssertionError (195), TypeError (30), ValueError (30), NameError (21), AttributeError (11) |
 | `Instruct_Aligned` | AssertionError (216), TypeError (30), ValueError (29), AttributeError (15), KeyError (12) |
 | `Qwen2.5-3B-Instruct-3shot` | AssertionError (211), ValueError (34), NameError (32), TypeError (23), KeyError (19) |
@@ -166,6 +174,13 @@
 | `Qwen2.5-Coder-3B-Instruct` | Scipy | 28.3% | 15/53 | 78.9 |
 | `Qwen2.5-Coder-3B-Instruct` | Sklearn | 28.1% | 16/57 | 66.0 |
 | `Qwen2.5-Coder-3B-Instruct` | Pytorch | 29.4% | 10/34 | 34.8 |
+| `sft-dsonlyx3-inline-c3b-s42` | Pandas | 29.0% | 42/145 | 37.3 |
+| `sft-dsonlyx3-inline-c3b-s42` | Numpy | 38.2% | 42/110 | 26.9 |
+| `sft-dsonlyx3-inline-c3b-s42` | Matplotlib | 52.0% | 40/77 | 28.4 |
+| `sft-dsonlyx3-inline-c3b-s42` | Tensorflow | 50.0% | 11/22 | 26.5 |
+| `sft-dsonlyx3-inline-c3b-s42` | Scipy | 34.0% | 18/53 | 41.5 |
+| `sft-dsonlyx3-inline-c3b-s42` | Sklearn | 36.8% | 21/57 | 36.7 |
+| `sft-dsonlyx3-inline-c3b-s42` | Pytorch | 35.3% | 12/34 | 18.2 |
 | `sft-mix-raw-q3b-s42` | Pandas | 21.4% | 31/145 | 37.5 |
 | `sft-mix-raw-q3b-s42` | Numpy | 43.6% | 48/110 | 24.8 |
 | `sft-mix-raw-q3b-s42` | Matplotlib | 58.4% | 45/77 | 25.8 |
@@ -211,4 +226,4 @@
 - **Execution Testing**: Code verified against original DS-1000 test cases with strict assertion checks, each problem in its own process and temp working dir (run in parallel, CPU cores - 1 workers), using a Python 3.10 interpreter pinned to the official DS-1000 library versions (pandas 1.5.3, numpy 1.26.4, ...; see `requirements-exec.txt`). Interpreter and library versions are recorded in each result JSON (`metadata.exec_env`).
 - **Harness validation**: the unmodified DS-1000 reference solutions run through the same extract/fit/execute path as model outputs: **1000/1000 pass** (checked 2026-11-18; `scripts/check_references.py`), so the harness itself caps no model's score.
 
-*Report generated automatically on 2026-11-26 08:15:38.*
+*Report generated automatically on 2026-11-26 11:31:40.*

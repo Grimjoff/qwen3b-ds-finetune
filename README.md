@@ -1,7 +1,7 @@
 # ModelQuant: QLoRA fine-tuning of a 3B code model on DS-1000, with an evaluation protocol that tries not to fool itself
 
 > **Status (2026-11-26): work in progress.** Sections marked `TODO (after ...)` wait for results that are not in yet
-> (Gate D is open: the R5b equal-steps control is training). Every number below is copied from a committed result file; nothing is extrapolated.
+> (Gate D is decided: mix). Every number below is copied from a committed result file; nothing is extrapolated.
 
 ## Abstract
 
@@ -66,9 +66,11 @@ Target styles: `raw` = DS-1000 reference solution as is, `inline` = the `def g` 
 | R3 `sft-mix-inline-c3b-s42` | **43.8%** | [39.5, 48.2] | 218/498 | +14.5 [+10.0, +18.9], p < 0.001 | 26.7 |
 | R4 `rft-mix-c3b-s42` | 41.8% | [37.5, 46.1] | 208/498 | +12.4 [+8.2, +16.7], p < 0.001 | 30.8 |
 | R5 `sft-ds-inline-c3b-s42` (DS-1000 rows only, ~3x fewer steps) | 44.6% | [40.3, 49.0] | 222/498 | +15.3 [+10.8, +19.7], p < 0.001 | 26.8 |
+| R5b `sft-dsonlyx3-inline-c3b-s42` (DS rows x3, no generic, equal steps; overfits) | 37.3% | [33.2, 41.7] | 186/498 | +8.0 [+3.4, +12.7], p = 0.001 | 32.2 |
 
 Paired contrasts that carry the story (`BENCHMARK.md`, `FINDINGS.md`): R3 vs Coder no-fine-tune +6.2 pp [+2.4, +10.0] (61 vs 30 discordant, p = 0.0015); R4 vs Coder no-fine-tune +4.2 pp [+1.4, +7.0] (37 vs 16, p = 0.0055);
 R5 (DS-only) vs R3 (mix) +0.8 pp [-1.8, +3.4] (23 vs 19, p = 0.64, tie); R5 vs Coder no-fine-tune +7.0 pp (61 vs 26, p = 0.0002);
+R5b (DS x3, equal steps) vs R3 (mix) -6.4 pp [-10.4, -2.4] (36 vs 68, p = 0.0022): Gate D = mix, R5b vs Coder no-fine-tune 58 vs 59, p = 1.0;
 R3 vs R2 +4.8 pp (64 vs 40, p = 0.024); R2 vs R1 (inline vs raw targets) +2.8 pp (36 vs 22, p = 0.087, not significant);
 Coder no-fine-tune vs `Instruct_Aligned` +4.0 pp (p = 0.088). Source: `eval_results/*_latest.json`, `BENCHMARK.md`.
 Headline plot (pass@1 with CI vs generated tokens / latency): `TODO (P4.1 follow-up, after R4/Gate D)`.
@@ -109,7 +111,7 @@ Reference: Coder-3B beats q3b on sanitized pooled by +4.2 pp (p = 0.042). Source
 | Stage | Status |
 |---|---|
 | Stage 4, **R4 RFT** (`rft-mix-c3b-s42`): train on c3b's own verified samples (k = 8, T = 0.8, fold A; pass@8 54.1%, 211/390 problems covered; 390-row set, cap 3 per problem) | done (2026-11-26). **Gate C rule (pre-registered 2026-11-26, before R4):** RFT wins only if fold B is significant (McNemar p < 0.05) and validation agrees; otherwise the sanitized pooled guardrail decides (significantly smaller drop wins); otherwise SFT on references. Result: R4 41.8% vs R3 43.8% (R4-only 35 / R3-only 45, p = 0.31), no separation; guardrail R4 vs R3 pooled p = 0.35, not significant; **Gate C = SFT on references** (tie rule). |
-| Stage 5, data mix (R5, Gate D), then seeds 1 and 2 of the final recipe | R5 (DS-only) done 2026-11-26: 44.6% vs mix 43.8%, p = 0.64 (tie), guardrail not separated, R6 skipped. **Gate D open:** equal-steps control R5b `sft-dsonlyx3-inline-c3b-s42` training. Seeds: `TODO (after Gate D)`: mean +- std over 3 seeds |
+| Stage 5, data mix (R5, Gate D), then seeds 1 and 2 of the final recipe | R5 (DS-only) done 2026-11-26: 44.6% vs mix 43.8%, p = 0.64 (tie), guardrail not separated, R6 skipped. R5b equal-steps control (DS x3, no generic) 37.3%, p = 0.0022 vs the mix, eval loss rises from epoch 0.5 (overfitting). **Gate D decided: mix; final recipe = R3.** Seeds 1 and 2 (R8/R9) running: `TODO (after R8/R9)`: mean +- std over 3 seeds |
 | Stage 6-7: held-out-library analysis, Kaggle reproduction, 2-fold pooled 1000-problem headline (P1.8), BigCodeBench | not started |
 | Phase 5: quantize the best model, report accuracy, latency and the guardrail per precision | not started (end goal) |
 | Side track: speculative decoding with an adapted draft model (Phase 6) | not reported here |
