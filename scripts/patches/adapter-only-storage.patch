@@ -1,0 +1,143 @@
+diff --git a/eval_ds1000.py b/eval_ds1000.py
+index 43346e1..059312e 100644
+--- a/eval_ds1000.py
++++ b/eval_ds1000.py
+@@ -687,7 +687,13 @@ def generate_benchmark_report(
+ # --- Model loading / generation --------------------------------------------------------------
+ 
+ def load_model(model_path: str, load_in_4bit: bool):
+-    """Load model + tokenizer for inference. Returns (model, tokenizer, stop_token_ids)."""
++    """Load model + tokenizer for inference. Returns (model, tokenizer, stop_token_ids).
++
++    A missing `models/<run>` with an existing `adapters/<run>` is rebuilt on demand (adapter-only storage) and
++    deleted at process exit; recorded model names/tags keep using the original path.
++    """
++    from modelquant.merged_cache import resolve_for_load
++    model_path = resolve_for_load(model_path)
+     print(f"Loading model: {model_path} ({_precision(load_in_4bit)})...")
+     model, tokenizer = FastLanguageModel.from_pretrained(
+         model_name=model_path,
+@@ -1076,7 +1082,11 @@ if __name__ == "__main__":
+     parser.add_argument("--rescore", type=str, default=None, metavar="JSON",
+                         help="Re-run the tests on the stored raw outputs of an accuracy result JSON (no model needed)")
+     parser.add_argument("--generate_report", action="store_true", help="Only generate BENCHMARK.md from existing JSON files")
++    parser.add_argument("--keep_merged", action="store_true",
++                        help="adapter-only storage: keep the on-demand rebuilt models/_tmp_<run> after exit")
+     args = parser.parse_args()
++    if args.keep_merged:
++        os.environ["MODELQUANT_KEEP_MERGED"] = "1"
+ 
+     exec_python = Path(args.exec_python) if args.exec_python else None
+     if args.generate_report:
+diff --git a/eval_general.py b/eval_general.py
+index d27b06d..4b0f3d7 100644
+--- a/eval_general.py
++++ b/eval_general.py
+@@ -24,6 +24,7 @@ from __future__ import annotations
+ import argparse
+ from datetime import datetime
+ import json
++import os
+ import platform
+ import subprocess
+ import sys
+@@ -259,7 +260,10 @@ if __name__ == "__main__":
+     ap.add_argument("--score", type=str, default=None, metavar="DIR", help="Only score an existing samples dir (Linux)")
+     ap.add_argument("--base", default=None, help="Force one base tag for all paired tests in --report (default: each run vs its own base)")
+     ap.add_argument("--report", action="store_true", help="Print the tables from scored runs")
++    ap.add_argument("--keep_merged", action="store_true", help="keep the on-demand rebuilt models/_tmp_<run> after exit")
+     a = ap.parse_args()
++    if a.keep_merged:
++        os.environ["MODELQUANT_KEEP_MERGED"] = "1"
+     if a.report:
+         print(report(a.base))
+     elif a.sanitize:
+diff --git a/inference.py b/inference.py
+index 4830823..7865598 100644
+--- a/inference.py
++++ b/inference.py
+@@ -32,6 +32,8 @@ def main():
+     parser.add_argument("--load_in_4bit", action="store_true", help="Load 4-bit (default is 16-bit, like eval)")
+     args = parser.parse_args()
+ 
++    from modelquant.merged_cache import resolve_for_load  # adapter-only storage: rebuilt on demand, deleted at exit
++    args.model = resolve_for_load(args.model)
+     print(f"Loading model: {args.model} ({'4-bit' if args.load_in_4bit else '16-bit'})...")
+     model, tokenizer = FastLanguageModel.from_pretrained(
+         model_name=args.model,
+diff --git a/modelquant/train_config.py b/modelquant/train_config.py
+index a34f7b8..ee3f800 100644
+--- a/modelquant/train_config.py
++++ b/modelquant/train_config.py
+@@ -14,6 +14,7 @@ DEFAULTS = {
+     "base_model": "unsloth/Qwen2.5-3B-Instruct",
+     "seed": 42,
+     "max_seq_length": 2048,
++    "keep_merged": False,                 # keep models/<run> after train (+ --eval); default: adapter-only storage
+     "data": {
+         "sources": ["ds1000", "generic_curated"],
+         "fold": "A",
+@@ -50,6 +51,8 @@ def validate(cfg: dict) -> dict:
+     unknown = set(cfg) - set(DEFAULTS)
+     if unknown:
+         raise ValueError(f"unknown config keys: {sorted(unknown)}")
++    if not isinstance(cfg.get("keep_merged"), bool):
++        raise ValueError("keep_merged must be true or false")
+     name = cfg.get("run_name")
+     if not name or not RUN_NAME_RE.match(str(name)):
+         raise ValueError(f"run_name missing or not a plain name: {name!r}")
+diff --git a/train.py b/train.py
+index 46fd428..0f0a0d9 100644
+--- a/train.py
++++ b/train.py
+@@ -73,6 +73,7 @@ def main():
+     from datasets import Dataset
+     from transformers import TrainingArguments
+     from trl import SFTTrainer
++    from modelquant.merged_cache import merge_adapter, write_fingerprint
+ 
+     t, lo = cfg["train"], cfg["lora"]
+     model, tokenizer = FastLanguageModel.from_pretrained(
+@@ -118,25 +119,29 @@ def main():
+     gc.collect()
+     torch.cuda.empty_cache()
+ 
+-    merge_model, merge_tok = FastLanguageModel.from_pretrained(
+-        model_name=str(adapter_tmp), max_seq_length=cfg["max_seq_length"], load_in_4bit=True)
+-    merge_model.save_pretrained_merged(str(paths["model"]), merge_tok, save_method="merged_16bit")
+-    del merge_model
+-    gc.collect()
+-    torch.cuda.empty_cache()
++    # Same function the on-demand rebuild uses (modelquant/merged_cache.py), so rebuilt merges match bytewise.
++    merge_adapter(adapter_tmp, paths["model"], cfg["max_seq_length"])
++    write_fingerprint(paths["model"], paths["run_dir"] / "merged_sha256.json")
+ 
+     paths["adapter"].parent.mkdir(parents=True, exist_ok=True)
+     shutil.rmtree(paths["adapter"], ignore_errors=True)
+     shutil.move(str(adapter_tmp), str(paths["adapter"]))
+     print(f"Adapter: {paths['adapter']}  Merged model: {paths['model']}")
+ 
+-    if args.eval:
+-        name = cfg["run_name"]
+-        for cmd in ([sys.executable, "eval_ds1000.py", "--model", str(paths["model"]), "--tag", name],
+-                    [sys.executable, "eval_general.py", "--model", str(paths["model"]), "--tag", name]):
+-            print("Running:", " ".join(cmd))
+-            subprocess.run(cmd, check=True)
+-        print("General samples written; score them with scripts/score_general_docker.ps1 (see TASKS.md P1.4).")
++    try:
++        if args.eval:
++            name = cfg["run_name"]
++            for cmd in ([sys.executable, "eval_ds1000.py", "--model", str(paths["model"]), "--tag", name],
++                        [sys.executable, "eval_general.py", "--model", str(paths["model"]), "--tag", name]):
++                print("Running:", " ".join(cmd))
++                subprocess.run(cmd, check=True)
++            print("General samples written; score them with scripts/score_general_docker.ps1 (see TASKS.md P1.4).")
++    finally:
++        if cfg["keep_merged"]:
++            print(f"keep_merged: keeping {paths['model']}")
++        else:  # adapter-only storage: rebuild on demand with scripts/rebuild_merged.py or any eval --model models/<run>
++            shutil.rmtree(paths["model"], ignore_errors=True)
++            print(f"Merged model deleted (adapter-only storage; sha256 in {paths['run_dir'] / 'merged_sha256.json'})")
+ 
+ 
+ if __name__ == "__main__":
