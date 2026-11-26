@@ -284,10 +284,48 @@ def select_mismatch_indices(rec: dict) -> list[int]:
     return [t["dataset_index"] for t in rec["tasks"] if t.get("matches_plain_greedy") is False]
 
 
-def result_tag(target: str, draft: str | None, k: int, scope: str) -> str:
+def result_tag(target: str, draft: str | None, k: int, scope: str, draft_4bit: bool = False) -> str:
     """Output file stem (without timestamp/_latest): `<target>__<draft|lookup>_k<k>_<scope>`. The `mismatch` scope
-    therefore never collides with the `fold`/`subset` results."""
-    return f"{target}__{draft if draft else 'lookup'}_k{k}_{scope}"
+    therefore never collides with the `fold`/`subset` results; a 4-bit draft gets a `-4bit` suffix so it cannot
+    overwrite the bf16 draft's result."""
+    name = (draft + ("-4bit" if draft_4bit else "")) if draft else "lookup"
+    return f"{target}__{name}_k{k}_{scope}"
+
+
+def _fmt_ci(x, ci, nd=3) -> str:
+    return f"{x:.{nd}f} [{ci[0]:.{nd}f}, {ci[1]:.{nd}f}]" if x is not None and ci else "n/a"
+
+
+def spec_table_lines(recs: list[dict]) -> list[str]:
+    """Markdown table for the BENCHMARK.md speculative-decoding section (empty list if there are no records).
+    One row per result record (`fold`/`subset` scope), sorted by target, draft, k, scope."""
+    rows = []
+    for r in recs:
+        m, s = r["metadata"], r["summary"]
+        if m.get("scope") not in ("fold", "subset") or "spec" not in s:
+            continue
+        sp, sd_ = s["spec"], s.get("speedup") or {}
+        tgt = str(m["target"]).replace(chr(92), "/").split("/")[-1]
+        if m.get("draft_mode") == "prompt_lookup" or not m.get("draft"):
+            draft = "prompt lookup"
+        else:
+            draft = m["draft"].split("/")[-1] + (" (4-bit)" if m.get("draft_precision") == "4bit" else "")
+        n = sp["n_problems"]
+        mism = sp.get("lossless_mismatches")
+        rows.append((tgt, draft, m["num_draft"], m["scope"], [
+            f"`{tgt}` ({m.get('precision', 'n/a')})", draft, str(m["num_draft"]),
+            f"{m['scope']} ({n})", _fmt_ci(sp.get("alpha"), sp.get("alpha_ci95")),
+            f"{sp['tokens_per_target_pass']:.2f}",
+            _fmt_ci(sd_.get("latency_speedup"), sd_.get("latency_speedup_ci95")),
+            f"{mism}/{sp.get('lossless_checked', n)}" if mism is not None else "n/a",
+            f"{sp['peak_vram_mb'] / 1024:.2f} GB"]))
+    if not rows:
+        return []
+    out = ["| Target | Draft | k | Scope (n) | alpha [95% CI] | Tokens / target pass | Latency speed-up [95% CI] "
+           "| Lossless mismatches | Peak VRAM |",
+           "| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |"]
+    out += ["| " + " | ".join(r[4]) + " |" for r in sorted(rows, key=lambda r: r[:4])]
+    return out
 
 
 def rescore_summary(rows: list[dict]) -> dict:

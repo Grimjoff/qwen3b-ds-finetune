@@ -127,6 +127,16 @@
 | `Instruct_Aligned` | 16bit | 50 | 30.0 | 0.136 | 32.5 | 1.05 | 1.04 | 1.76 | 6109 MB | NVIDIA GeForce RTX 3070 |
 | `Qwen2.5-3B-Instruct` | 16bit | 50 | 48.0 | 0.158 | 32.8 | 1.65 | 0.99 | 5.56 | 6109 MB | NVIDIA GeForce RTX 3070 |
 
+## Speculative decoding (P6.1)
+
+> Own greedy draft/verify loop, batch size 1, `max_new_tokens=256`, harness `2026-11-18-p0`. alpha = accepted / proposed draft tokens (micro average, bootstrap CI over problems); speed-up = plain greedy latency / speculative latency (paired bootstrap; < 1 means slower). `fold` rows cover all of fold B (latency shown for every problem), `subset` rows the fixed 50-problem latency subset. Lossless mismatches = problems whose speculative output differs from plain greedy (bf16 near-ties between Unsloth's single-token decode kernel and the multi-token verify pass; deterministic, see FINDINGS.md). Source: `eval_results/spec/`, `scripts/spec_decode_bench.py`.
+
+| Target | Draft | k | Scope (n) | alpha [95% CI] | Tokens / target pass | Latency speed-up [95% CI] | Lossless mismatches | Peak VRAM |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| `Instruct_Aligned` (16bit) | Qwen2.5-0.5B-Instruct | 4 | fold (498) | 0.602 [0.584, 0.622] | 2.89 | 0.798 [0.770, 0.828] | 53/498 | 7.26 GB |
+| `Instruct_Aligned` (16bit) | Qwen2.5-0.5B-Instruct | 4 | subset (50) | 0.619 [0.559, 0.680] | 2.89 | 0.823 [0.768, 0.874] | 2/50 | 7.26 GB |
+| `Instruct_Aligned` (16bit) | prompt lookup | 4 | subset (50) | 0.207 [0.162, 0.259] | 1.37 | 1.234 [1.149, 1.338] | 8/50 | 6.31 GB |
+
 ## Failure Taxonomy
 
 | Model | Syntax Errors | Assertion Errors | Runtime Errors | Timeouts |
@@ -286,4 +296,4 @@
 - **Execution Testing**: Code verified against original DS-1000 test cases with strict assertion checks, each problem in its own process and temp working dir (run in parallel, CPU cores - 1 workers), using a Python 3.10 interpreter pinned to the official DS-1000 library versions (pandas 1.5.3, numpy 1.26.4, ...; see `requirements-exec.txt`). Interpreter and library versions are recorded in each result JSON (`metadata.exec_env`).
 - **Harness validation**: the unmodified DS-1000 reference solutions run through the same extract/fit/execute path as model outputs: **1000/1000 pass** (checked 2026-11-18; `scripts/check_references.py`), so the harness itself caps no model's score.
 
-*Report generated automatically on 2026-11-26 16:49:52.*
+*Report generated automatically on 2026-11-26 17:45:09.*

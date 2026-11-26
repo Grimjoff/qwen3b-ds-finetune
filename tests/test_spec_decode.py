@@ -312,3 +312,25 @@ def test_rescore_tasks_with_fake_runner():
     assert tab["n_tasks_with_text"] == 5 and tab["n_identical_text"] == 1
     assert 0 < tab["mcnemar_p"] <= 1
     assert sd.rescore_tasks([], {}, score)["n_mismatched"] == 0
+
+
+def test_result_tag_4bit_draft_distinct():
+    assert sd.result_tag("T", "D", 4, "subset", draft_4bit=True) == "T__D-4bit_k4_subset"
+    assert sd.result_tag("T", "D", 4, "subset", draft_4bit=True) != sd.result_tag("T", "D", 4, "subset")
+    assert sd.result_tag("T", None, 4, "subset", draft_4bit=True) == "T__lookup_k4_subset"
+
+
+def _rec(draft, mode, scope="subset", p4=False, mism=2):
+    return {"metadata": {"target": "models/T", "draft": draft, "draft_mode": mode, "num_draft": 4, "scope": scope,
+                         "precision": "16bit", "draft_precision": "4bit" if p4 else "16bit"},
+            "summary": {"spec": {"n_problems": 50, "alpha": 0.6, "alpha_ci95": [0.5, 0.7], "tokens_per_target_pass": 2.5,
+                                 "lossless_checked": 50, "lossless_mismatches": mism, "peak_vram_mb": 7168.0},
+                        "speedup": {"latency_speedup": 0.8, "latency_speedup_ci95": [0.7, 0.9]}}}
+
+
+def test_spec_table_lines():
+    assert sd.spec_table_lines([]) == []
+    assert sd.spec_table_lines([_rec("D", "model", scope="mismatch")]) == []
+    t = sd.spec_table_lines([_rec("unsloth/D", "model", p4=True), _rec(None, "prompt_lookup", mism=None)])
+    assert len(t) == 4 and t[0].startswith("| Target")
+    assert "D (4-bit)" in t[2] and "prompt lookup" in t[3] and "n/a" in t[3]  # sorted by draft name

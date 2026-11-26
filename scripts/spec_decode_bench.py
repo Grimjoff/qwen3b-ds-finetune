@@ -144,7 +144,8 @@ def main():
     sd.validate_record(rec)
     out_dir = Path(args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
-    tag = sd.result_tag(Path(args.model).name, Path(args.draft).name if args.draft else None, args.num_draft, scope)
+    tag = sd.result_tag(Path(args.model).name, Path(args.draft).name if args.draft else None, args.num_draft, scope,
+                        draft_4bit=args.draft_4bit)
     for p in (out_dir / f"{tag}_{datetime.now():%Y%m%d_%H%M%S}.json", out_dir / f"{tag}_latest.json"):
         p.write_text(json.dumps(rec, indent=2), encoding="utf-8")
     s = rec["summary"]

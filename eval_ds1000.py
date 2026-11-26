@@ -530,6 +530,34 @@ def _stats_sections(sorted_models: list[dict]) -> list[str]:
     return lines
 
 
+SPEC_DIR_NAME = "spec"
+
+
+def _spec_section(spec_dir: Path) -> list[str]:
+    """P6.1: speculative-decoding table from eval_results/spec/*_latest.json (`_rescore` and timestamped files are
+    skipped). Returns [] when there are no results, so the section is omitted."""
+    from modelquant.spec_decode import spec_table_lines
+    recs = []
+    for p in sorted(spec_dir.glob("*_latest.json")) if spec_dir.exists() else []:
+        if p.name.endswith("_rescore.json"):
+            continue
+        try:
+            recs.append(json.loads(p.read_text(encoding="utf-8")))
+        except Exception as e:
+            print(f"Warning: Failed to parse {p}: {e}")
+    table = spec_table_lines(recs)
+    if not table:
+        return []
+    return ["", "## Speculative decoding (P6.1)", "",
+            "> Own greedy draft/verify loop, batch size 1, `max_new_tokens=256`, harness `2026-11-18-p0`. alpha = accepted / proposed "
+            "draft tokens (micro average, bootstrap CI over problems); speed-up = plain greedy latency / speculative latency "
+            "(paired bootstrap; < 1 means slower). `fold` rows cover all of fold B (latency shown for every problem), `subset` rows the "
+            "fixed 50-problem latency subset. Lossless mismatches = problems whose speculative output differs from plain greedy "
+            "(bf16 near-ties between Unsloth's single-token decode kernel and the multi-token verify pass; deterministic, "
+            "see FINDINGS.md). Source: `eval_results/spec/`, `scripts/spec_decode_bench.py`.",
+            ""] + table
+
+
 def generate_benchmark_report(
     eval_results_dir: Path = Path("eval_results"),
     output_md_path: Path = Path("BENCHMARK.md"),
@@ -618,6 +646,8 @@ def generate_benchmark_report(
             )
     else:
         lines.append("No latency runs yet (`python eval_ds1000.py --mode latency --model <path>`).")
+
+    lines.extend(_spec_section(eval_results_dir / SPEC_DIR_NAME))
 
     lines.extend([
         "",
