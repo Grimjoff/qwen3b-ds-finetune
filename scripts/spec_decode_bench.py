@@ -37,6 +37,11 @@ def main():
     ap.add_argument("--load_in_4bit", action="store_true", help="4-bit TARGET (not recommended for speed numbers)")
     ap.add_argument("--draft_4bit", action="store_true", help="load the draft in 4-bit (e.g. 1.5B next to the 3B target)")
     ap.add_argument("--crosscheck_hf", type=int, default=0, help="compare N problems with HF assisted generation")
+    ap.add_argument("--store_text", action=argparse.BooleanOptionalAction, default=True,
+                    help="store decoded plain/spec outputs per task (plain_text, spec_text) for CPU rescoring")
+    ap.add_argument("--indices_from", default=None, metavar="JSON",
+                    help="run only the problems whose spec output differed from plain greedy in this earlier result "
+                         "JSON (scope label 'mismatch'; output name never overwrites the fold result)")
     ap.add_argument("--out_dir", default="eval_results/spec")
     args = ap.parse_args()
     mode = args.draft_mode or ("model" if args.draft else "prompt_lookup")
@@ -67,6 +72,13 @@ def main():
     fold_idx = fold_indices(args.fold)
     subset = sd.select_subset(fold_idx, args.n_problems)
     indices = subset if args.scope == "subset" else fold_idx
+    scope = args.scope
+    if args.indices_from:
+        indices = sd.select_mismatch_indices(json.loads(Path(args.indices_from).read_text(encoding="utf-8")))
+        scope = "mismatch"
+        if not indices:
+            raise SystemExit(f"no mismatched problems in {args.indices_from}")
+        print(f"Rerunning {len(indices)} mismatched problems from {args.indices_from}")
     sync = torch.cuda.synchronize
 
     def run(idx, timed=True):
@@ -80,8 +92,12 @@ def main():
         peak_s = torch.cuda.max_memory_allocated() / 2**20
         meta = {"dataset_index": idx, "problem_id": row["metadata"].get("problem_id", idx),
                 "library": row["metadata"]["library"], "in_latency_subset": idx in set(subset)}
-        return (sd.problem_record(plain, meta, len(ids), peak_p, None),
-                sd.problem_record(spec, meta, len(ids), peak_s, plain["tokens"]), ids, spec["tokens"])
+        p_rec = sd.problem_record(plain, meta, len(ids), peak_p, None)
+        s_rec = sd.problem_record(spec, meta, len(ids), peak_s, plain["tokens"])
+        if args.store_text:  # same decoding as eval_ds1000.generate_batched raw_output (stop token already excluded)
+            s_rec["plain_text"] = tok.decode(plain["tokens"], skip_special_tokens=True)
+            s_rec["spec_text"] = tok.decode(spec["tokens"], skip_special_tokens=True)
+        return p_rec, s_rec, ids, spec["tokens"]
 
     for idx in indices[:args.warmup_runs]:
         run(idx)
@@ -108,7 +124,8 @@ def main():
               f"tok/pass {s['tokens_per_target_pass']:.2f} | plain {p['total']:.2f}s spec {s['total']:.2f}s{mm}")
 
     meta = {"target": args.model, "draft": args.draft, "draft_mode": mode, "num_draft": args.num_draft,
-            "max_ngram": args.max_ngram if mode == "prompt_lookup" else None, "scope": args.scope,
+            "max_ngram": args.max_ngram if mode == "prompt_lookup" else None, "scope": scope,
+            "indices_from": args.indices_from, "stores_text": args.store_text,
             "fold": args.fold.upper(), "max_new_tokens": args.max_new_tokens, "decoding": "greedy", "batch_size": 1,
             "precision": "4bit" if args.load_in_4bit else "16bit", "draft_precision": "4bit" if args.draft_4bit else "16bit",
             "backend": "own-loop hf-transformers DynamicCache", "gpu_device": torch.cuda.get_device_name(0),
@@ -119,7 +136,7 @@ def main():
                               "errors": sum("error" in c for c in hf_checks),
                               "details": hf_checks}}
     rec = sd.build_record(meta, spec_tasks, args.num_draft, plain_tasks)
-    if args.scope == "fold":  # latency numbers are only comparable on the fixed subset
+    if scope == "fold":  # latency numbers are only comparable on the fixed subset
         sub = set(subset)
         st = [t for t in spec_tasks if t["dataset_index"] in sub]; pt = [t for t in plain_tasks if t["dataset_index"] in sub]
         rec["summary"]["latency_subset"] = {"spec": sd.summarize(st, args.num_draft), "plain": sd.summarize(pt, args.num_draft),
@@ -127,7 +144,7 @@ def main():
     sd.validate_record(rec)
     out_dir = Path(args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
-    tag = f"{Path(args.model).name}__{Path(args.draft).name if args.draft else 'lookup'}_k{args.num_draft}_{args.scope}"
+    tag = sd.result_tag(Path(args.model).name, Path(args.draft).name if args.draft else None, args.num_draft, scope)
     for p in (out_dir / f"{tag}_{datetime.now():%Y%m%d_%H%M%S}.json", out_dir / f"{tag}_latest.json"):
         p.write_text(json.dumps(rec, indent=2), encoding="utf-8")
     s = rec["summary"]

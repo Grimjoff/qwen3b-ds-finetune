@@ -215,6 +215,19 @@ def bootstrap_ci(values: list[float], stat: Callable = np.mean, n_boot: int = 20
     return float(np.percentile(stats, 2.5)), float(np.percentile(stats, 97.5))
 
 
+def bootstrap_ratio_ci(num: list[float], den: list[float], n_boot: int = 2000, seed: int = 0) -> tuple[float, float]:
+    """95% percentile bootstrap CI of the MICRO ratio sum(num)/sum(den): resample problems with replacement and
+    recompute the pooled ratio each time (matches the point estimate, unlike a mean of per-problem ratios)."""
+    n_, d_ = np.asarray(num, dtype=float), np.asarray(den, dtype=float)
+    if len(n_) == 0 or d_.sum() == 0:
+        return (float("nan"), float("nan"))
+    idx = np.random.default_rng(seed).integers(0, len(n_), (n_boot, len(n_)))
+    dens = d_[idx].sum(1)
+    ok = dens > 0
+    ratios = n_[idx].sum(1)[ok] / dens[ok]
+    return float(np.percentile(ratios, 2.5)), float(np.percentile(ratios, 97.5))
+
+
 def _pct(vals, q):
     return round(float(np.percentile(vals, q)), 4) if len(vals) else None
 
@@ -234,8 +247,7 @@ def summarize(tasks: list[dict], k: int) -> dict:
            "decode_tps_p50": _pct(tps, 50), "decode_tps_mean": round(float(np.mean(tps)), 2) if tps else None,
            "peak_vram_mb": max((t["peak_vram_mb"] for t in tasks), default=0.0)}
     if prop:
-        a_ci = [t for t in tasks if t["proposed"]]
-        out["alpha_ci95"] = bootstrap_ci([t["accepted"] / t["proposed"] for t in a_ci])
+        out["alpha_ci95"] = bootstrap_ratio_ci([t["accepted"] for t in tasks], [t["proposed"] for t in tasks])
         out["expected_tokens_per_pass_iid"] = round(expected_tokens_per_pass(out["alpha"], k), 3)
     if any("matches_plain_greedy" in t for t in tasks):
         checked = [t for t in tasks if "matches_plain_greedy" in t]
@@ -265,6 +277,53 @@ def select_subset(fold_idx: list[int], n_problems: int, seed: int = SUBSET_SEED)
     """Same rule as `eval_ds1000.latency_subset` (seeded sample from the fold, sorted)."""
     import random
     return sorted(random.Random(seed).sample(fold_idx, min(n_problems, len(fold_idx))))
+
+
+def select_mismatch_indices(rec: dict) -> list[int]:
+    """Dataset indices of tasks whose speculative output differed from plain greedy in a previous result record."""
+    return [t["dataset_index"] for t in rec["tasks"] if t.get("matches_plain_greedy") is False]
+
+
+def result_tag(target: str, draft: str | None, k: int, scope: str) -> str:
+    """Output file stem (without timestamp/_latest): `<target>__<draft|lookup>_k<k>_<scope>`. The `mismatch` scope
+    therefore never collides with the `fold`/`subset` results."""
+    return f"{target}__{draft if draft else 'lookup'}_k{k}_{scope}"
+
+
+def rescore_summary(rows: list[dict]) -> dict:
+    """rows: [{dataset_index, plain_passed, spec_passed}, ...] for problems whose texts differ. Returns the table
+    (counts, flips, exact two-sided McNemar p on the discordant pairs)."""
+    from modelquant.stats import mcnemar_exact
+    only_plain = [r["dataset_index"] for r in rows if r["plain_passed"] and not r["spec_passed"]]
+    only_spec = [r["dataset_index"] for r in rows if r["spec_passed"] and not r["plain_passed"]]
+    return {"n_mismatched": len(rows), "plain_pass": sum(bool(r["plain_passed"]) for r in rows),
+            "spec_pass": sum(bool(r["spec_passed"]) for r in rows),
+            "flipped": len(only_plain) + len(only_spec), "only_plain_pass": only_plain, "only_spec_pass": only_spec,
+            "mcnemar_p": mcnemar_exact(len(only_plain), len(only_spec))}
+
+
+def rescore_tasks(tasks: list[dict], rows_by_index: dict, score: Callable[[list, list[dict]], None]) -> dict:
+    """Run the normal DS-1000 tests on `plain_text` and `spec_text` of every task whose two texts differ.
+    `score(dataset_rows, task_dicts)` must set `passed` on each task dict from its `raw_output` (e.g. a wrapper
+    around eval_ds1000.score_rows). Tasks with identical texts share one verdict by construction and are skipped."""
+    diff = [t for t in tasks if "plain_text" in t and "spec_text" in t and t["plain_text"] != t["spec_text"]]
+    n_with_text = sum("plain_text" in t and "spec_text" in t for t in tasks)
+    rows = [rows_by_index[t["dataset_index"]] for t in diff]
+    mk = lambda key: [{"problem_index": i + 1, "library": t["library"], "problem_id": t["problem_id"],
+                       "raw_output": t[key]} for i, t in enumerate(diff)]
+    plain, spec = mk("plain_text"), mk("spec_text")
+    if diff:
+        score(rows, plain)
+        score(rows, spec)
+    table = rescore_summary([{"dataset_index": t["dataset_index"], "plain_passed": p["passed"], "spec_passed": s["passed"]}
+                             for t, p, s in zip(diff, plain, spec)])
+    table["n_tasks_with_text"] = n_with_text
+    table["n_identical_text"] = n_with_text - len(diff)
+    table["details"] = [{"dataset_index": t["dataset_index"], "first_mismatch": t.get("first_mismatch"),
+                         "plain_passed": p["passed"], "spec_passed": s["passed"],
+                         "plain_status": p.get("status"), "spec_status": s.get("status")}
+                        for t, p, s in zip(diff, plain, spec)]
+    return table
 
 
 REQUIRED_RECORD_KEYS = ("schema_version", "metadata", "summary", "tasks")

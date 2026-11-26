@@ -261,3 +261,54 @@ def test_crop_cache_both_kinds():
     d = _DynLike(t)
     assert sd._crop_cache(d, 3) is d and d.t.shape[2] == 3
     assert sd._crop_cache(None, 1) is None
+
+
+def test_micro_alpha_ci_contains_point_estimate_on_skewed_data():
+    # few long problems with high alpha, many short ones with low alpha: macro mean << micro
+    base = {"generated_tokens": 1, "target_passes": 1, "ttft": 0., "total": 0., "tps": 0., "peak_vram_mb": 0.}
+    tasks = [{**base, "proposed": 400, "accepted": 360, "dataset_index": i} for i in range(5)]
+    tasks += [{**base, "proposed": 4, "accepted": 1 if i % 3 == 0 else 0, "dataset_index": 10 + i} for i in range(60)]
+    s = sd.summarize(tasks, 4)
+    lo, hi = s["alpha_ci95"]
+    assert lo <= s["alpha"] <= hi
+    macro = sum(t["accepted"] / t["proposed"] for t in tasks) / len(tasks)
+    assert abs(macro - s["alpha"]) > 0.3  # the old per-problem-ratio CI would have excluded the point estimate
+
+
+def test_bootstrap_ratio_ci_edge():
+    lo, hi = sd.bootstrap_ratio_ci([], [])
+    assert lo != lo and hi != hi  # nan
+    assert sd.bootstrap_ratio_ci([2, 2], [4, 4]) == (0.5, 0.5)
+
+
+def test_select_mismatch_indices_and_tag():
+    rec = {"tasks": [{"dataset_index": 3, "matches_plain_greedy": True}, {"dataset_index": 7, "matches_plain_greedy": False},
+                     {"dataset_index": 9}, {"dataset_index": 12, "matches_plain_greedy": False}]}
+    assert sd.select_mismatch_indices(rec) == [7, 12]
+    assert sd.result_tag("T", "D", 4, "mismatch") == "T__D_k4_mismatch"
+    assert sd.result_tag("T", None, 4, "fold") == "T__lookup_k4_fold"
+    assert sd.result_tag("T", "D", 4, "mismatch") != sd.result_tag("T", "D", 4, "fold")
+
+
+def test_rescore_tasks_with_fake_runner():
+    tasks = [{"dataset_index": 1, "library": "Numpy", "problem_id": 1, "plain_text": "a", "spec_text": "a"},
+             {"dataset_index": 2, "library": "Numpy", "problem_id": 2, "plain_text": "ok", "spec_text": "bad", "first_mismatch": 5},
+             {"dataset_index": 3, "library": "Pandas", "problem_id": 3, "plain_text": "bad", "spec_text": "ok"},
+             {"dataset_index": 4, "library": "Pandas", "problem_id": 4, "plain_text": "ok", "spec_text": "ok2"},
+             {"dataset_index": 5, "library": "Pandas", "problem_id": 5, "plain_text": "ok", "spec_text": "bad"},
+             {"dataset_index": 6, "library": "Pandas", "problem_id": 6}]
+    rows = {t["dataset_index"]: {"row": t["dataset_index"]} for t in tasks}
+    seen = []
+
+    def score(rs, ts):
+        assert len(rs) == len(ts)
+        seen.append([r["row"] for r in rs])
+        for t in ts:
+            t["passed"] = t["raw_output"].startswith("ok"); t["status"] = "x"
+    tab = sd.rescore_tasks(tasks, rows, score)
+    assert seen == [[2, 3, 4, 5], [2, 3, 4, 5]]
+    assert (tab["n_mismatched"], tab["plain_pass"], tab["spec_pass"], tab["flipped"]) == (4, 3, 2, 3)
+    assert tab["only_plain_pass"] == [2, 5] and tab["only_spec_pass"] == [3]
+    assert tab["n_tasks_with_text"] == 5 and tab["n_identical_text"] == 1
+    assert 0 < tab["mcnemar_p"] <= 1
+    assert sd.rescore_tasks([], {}, score)["n_mismatched"] == 0
