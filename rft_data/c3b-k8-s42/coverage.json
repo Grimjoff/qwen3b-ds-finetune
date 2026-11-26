@@ -1,0 +1,105 @@
+{
+  "all": {
+    "problems": 390,
+    "samples": 3120,
+    "sample_pass_rate_pct": 27.66,
+    "pass_at_1_pct": 27.66,
+    "pass_at_8_pct": 54.1,
+    "problems_with_pass": 211,
+    "truncated_pct": 3.69,
+    "unique_solution_pct": 79.68
+  },
+  "by_library": {
+    "Matplotlib": {
+      "problems": 62,
+      "samples": 496,
+      "sample_pass_rate_pct": 53.02,
+      "pass_at_1_pct": 53.02,
+      "pass_at_8_pct": 75.81,
+      "problems_with_pass": 47,
+      "truncated_pct": 0.0,
+      "unique_solution_pct": 75.4
+    },
+    "Numpy": {
+      "problems": 85,
+      "samples": 680,
+      "sample_pass_rate_pct": 30.0,
+      "pass_at_1_pct": 30.0,
+      "pass_at_8_pct": 61.18,
+      "problems_with_pass": 52,
+      "truncated_pct": 2.06,
+      "unique_solution_pct": 76.76
+    },
+    "Pandas": {
+      "problems": 114,
+      "samples": 912,
+      "sample_pass_rate_pct": 16.34,
+      "pass_at_1_pct": 16.34,
+      "pass_at_8_pct": 35.96,
+      "problems_with_pass": 41,
+      "truncated_pct": 4.28,
+      "unique_solution_pct": 87.39
+    },
+    "Pytorch": {
+      "problems": 26,
+      "samples": 208,
+      "sample_pass_rate_pct": 26.44,
+      "pass_at_1_pct": 26.44,
+      "pass_at_8_pct": 42.31,
+      "problems_with_pass": 11,
+      "truncated_pct": 1.92,
+      "unique_solution_pct": 60.1
+    },
+    "Scipy": {
+      "problems": 41,
+      "samples": 328,
+      "sample_pass_rate_pct": 23.17,
+      "pass_at_1_pct": 23.17,
+      "pass_at_8_pct": 56.1,
+      "problems_with_pass": 23,
+      "truncated_pct": 8.84,
+      "unique_solution_pct": 81.4
+    },
+    "Sklearn": {
+      "problems": 46,
+      "samples": 368,
+      "sample_pass_rate_pct": 22.28,
+      "pass_at_1_pct": 22.28,
+      "pass_at_8_pct": 60.87,
+      "problems_with_pass": 28,
+      "truncated_pct": 7.34,
+      "unique_solution_pct": 89.95
+    },
+    "Tensorflow": {
+      "problems": 16,
+      "samples": 128,
+      "sample_pass_rate_pct": 26.56,
+      "pass_at_1_pct": 26.56,
+      "pass_at_8_pct": 56.25,
+      "problems_with_pass": 9,
+      "truncated_pct": 1.56,
+      "unique_solution_pct": 54.69
+    }
+  },
+  "harness_version": "2026-11-18-p0",
+  "exec_env": {
+    "executable": "E:\\Projekte\\ModelQuant\\.venv-exec\\Scripts\\python.exe",
+    "python": "3.10.11",
+    "libs": {
+      "numpy": "1.26.4",
+      "pandas": "1.5.3",
+      "scipy": "1.12.0",
+      "sklearn": "1.4.0",
+      "matplotlib": "3.8.4",
+      "torch": "2.2.0+cpu",
+      "tensorflow": "2.16.1",
+      "seaborn": "0.13.2",
+      "statsmodels": "0.14.1",
+      "xgboost": "2.0.3",
+      "gensim": "4.3.2",
+      "yaml": "6.0.3"
+    },
+    "missing": [],
+    "timeout_sec": 60
+  }
+}

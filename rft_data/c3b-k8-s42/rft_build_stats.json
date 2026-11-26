@@ -1,0 +1,25 @@
+{
+  "eligible_problems": 211,
+  "eligible_samples": 502,
+  "dropped": {
+    "failed": 2257,
+    "duplicate": 358,
+    "truncated": 3
+  },
+  "cap": 3,
+  "max_rows": 390,
+  "seed": 42,
+  "target_style": "inline",
+  "selected_rows": 390,
+  "selected_problems": 211,
+  "rows_by_library": {
+    "Matplotlib": 104,
+    "Numpy": 93,
+    "Pandas": 72,
+    "Pytorch": 17,
+    "Scipy": 36,
+    "Sklearn": 55,
+    "Tensorflow": 13
+  },
+  "n_problems_scored": 390
+}

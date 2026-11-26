@@ -1,0 +1,31 @@
+{
+  "model": "unsloth/Qwen2.5-Coder-3B-Instruct",
+  "k": 8,
+  "temperature": 0.8,
+  "top_p": 0.95,
+  "max_new_tokens": 256,
+  "seed": 42,
+  "fold": "A",
+  "excludes_validation_subset": true,
+  "n_problems": 390,
+  "precision": "16bit",
+  "torch": "2.6.0+cu124",
+  "provenance": {
+    "git_commit": "ab44649bdc39d9ae26c67dceb8ef3ecaafc81410+dirty",
+    "python": "3.11.4",
+    "lib_versions": {
+      "torch": "2.6.0+cu124",
+      "transformers": "5.17.0",
+      "trl": "1.15.0",
+      "peft": "0.21.2",
+      "unsloth": "2026.11.4",
+      "unsloth_zoo": "2026.11.4",
+      "bitsandbytes": "0.50.2",
+      "accelerate": "1.15.0",
+      "datasets": "4.8.5",
+      "torchao": "0.18.0",
+      "numpy": "2.4.6",
+      "evalplus": "0.3.1"
+    }
+  }
+}

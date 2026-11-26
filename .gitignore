@@ -30,6 +30,12 @@ abc.txt
 # Training artifacts (P2.2+) and tooling caches
 adapters/
 runs/*/checkpoints/
+runs/_logs/
 .pytest_cache/
 conversation.txt
-rft_data/
+rft_data/*
+!rft_data/*/
+rft_data/*/*
+!rft_data/*/coverage.json
+!rft_data/*/rft_build_stats.json
+!rft_data/*/sample_meta.json
