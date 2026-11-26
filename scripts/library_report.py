@@ -29,7 +29,7 @@ def summarize(tasks: list[dict]) -> dict:
     k = sum(bool(t["passed"]) for t in tasks)
     lo, hi = wilson_ci(k, n) if n else (0.0, 0.0)
     wrapped = sum(bool(WRAPPER_RE.search(t.get("raw_output") or "")) for t in tasks)
-    return {"n": n, "passed": k, "pct": 100 * k / n if n else 0.0, "ci": (100 * lo, 100 * hi),
+    return {"n": n, "passed": k, "pct": 100 * k / n if n else 0.0, "ci": (lo, hi),  # wilson_ci already returns percent
             "wrapper_rate": 100 * wrapped / n if n else 0.0}
 
 

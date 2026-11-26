@@ -1,0 +1,15 @@
+# Rendered by scripts/make_configs.py (arm sizematched) from configs/sft-mix-inline-c3b-s42.yaml.
+# Identical to that mix config except base/seed/name and the data change of this arm (tests enforce it).
+run_name: sft-mix-sizematched-inline-c3b-s42
+base_model: unsloth/Qwen2.5-Coder-3B-Instruct
+seed: 42
+data:
+  sources:
+  - ds1000
+  - generic_curated
+  fold: A
+  generic_system_prompt: legacy
+  target_style: inline
+  validation: true
+  drop_random_like:
+  - Numpy
