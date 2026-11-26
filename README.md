@@ -9,7 +9,7 @@ We fine-tune 3B instruction/code models with QLoRA on DS-1000 (data-science code
 is real, using a frozen family-grouped 2-fold split, a harness validated on all 1000 reference solutions, paired exact tests
 and a general-coding guardrail (sanitized HumanEval+/MBPP+). **Provisional headline (single seed, fold B, 498 problems):**
 Qwen2.5-Coder-3B-Instruct fine-tuned with our pipeline (R3) solves **43.8%** (95% CI [39.5, 48.2]) vs **37.5%** for the same
-model without fine-tuning (+6.3 pp, McNemar p = 0.0015) and **29.3%** for Qwen2.5-3B-Instruct (+14.5 pp). Few-shot and
+model without fine-tuning (+6.2 pp, McNemar p = 0.0015) and **29.3%** for Qwen2.5-3B-Instruct (+14.5 pp). Few-shot and
 retrieved few-shot prompting give no gain (28.7-29.7%). Costs: generated tokens drop by 41% vs the Coder base (avg 26.7 vs 45.3), but HumanEval+ drops
 7.9 pp (p = 0.007) and the pooled sanitized guardrail is flagged (-3.0 pp, p = 0.048). Much of the early gain was a *style* effect
 (copying the annotators' `def g` wrapper), found by per-problem analysis and removed by rewriting the training targets.
@@ -66,7 +66,7 @@ Target styles: `raw` = DS-1000 reference solution as is, `inline` = the `def g` 
 | R3 `sft-mix-inline-c3b-s42` | **43.8%** | [39.5, 48.2] | 218/498 | +14.5 [+10.0, +18.9], p < 0.001 | 26.7 |
 | R4 `rft-mix-c3b-s42` | 41.8% | [37.5, 46.1] | 208/498 | +12.4 [+8.2, +16.7], p < 0.001 | 30.8 |
 
-Paired contrasts that carry the story (`BENCHMARK.md`, `FINDINGS.md`): R3 vs Coder no-fine-tune +6.3 pp (61 vs 30 discordant, p = 0.0015);
+Paired contrasts that carry the story (`BENCHMARK.md`, `FINDINGS.md`): R3 vs Coder no-fine-tune +6.2 pp [+2.4, +10.0] (61 vs 30 discordant, p = 0.0015); R4 vs Coder no-fine-tune +4.2 pp [+1.4, +7.0] (37 vs 16, p = 0.0055);
 R3 vs R2 +4.8 pp (64 vs 40, p = 0.024); R2 vs R1 (inline vs raw targets) +2.8 pp (36 vs 22, p = 0.087, not significant);
 Coder no-fine-tune vs `Instruct_Aligned` +4.0 pp (p = 0.088). Source: `eval_results/*_latest.json`, `BENCHMARK.md`.
 Headline plot (pass@1 with CI vs generated tokens / latency): `TODO (P4.1 follow-up, after R4/Gate D)`.
@@ -94,7 +94,7 @@ Reference: Coder-3B beats q3b on sanitized pooled by +4.2 pp (p = 0.042). Source
 | 5 | **The MBPP "regression" was a harness artifact.** The fine-tune appended self-written `assert`s with wrong expected values; unsanitized scoring ran them (raw pooled -5.9 pp, p = 0.006 vs sanitized +0.4 pp, p = 0.92) | stripping asserts rescued 55/149 Aligned vs 3/120 base MBPP failures | sanitize like evalplus does; report raw and sanitized separately |
 | 6 | **Few-shot gives nothing at 3B**, even retrieved same-library shots, at 2.7-3.6x prompt tokens. An earlier 3-shot run was a truncation artifact (131/498 hit the 256-token cap) and was redone with 1024 tokens | 29.7% / 28.7% vs 29.3%, p > 0.8 | an invalid baseline is worse than none |
 | 7 | **The obvious baseline beat the fine-tune:** Coder-3B with no training (37.5%) > `Instruct_Aligned` (33.5%) | p = 0.088 | "fine-tuning helps" needs the strongest untuned baseline |
-| 8 | **Coder history.** Coder-3B was the original base; early fine-tunes of it lost accuracy and the project moved to q3b (user's recollection, old weights no longer exist). With the fixed pipeline it gains +6.3 pp. Which fix mattered (response-only loss, inline targets, decontamination, clean merge) is **not** isolated | R3 vs Coder, p = 0.0015 | do not read R3 as proof of any single component |
+| 8 | **Coder history.** Coder-3B was the original base; early fine-tunes of it lost accuracy and the project moved to q3b (user's recollection, old weights no longer exist). With the fixed pipeline it gains +6.2 pp. Which fix mattered (response-only loss, inline targets, decontamination, clean merge) is **not** isolated | R3 vs Coder, p = 0.0015 | do not read R3 as proof of any single component |
 | 9 | **Gate B: validation and fold B disagree.** Validation (112 problems) q3b 32.1% vs c3b 27.7% (p = 0.36); fold B c3b 43.8% vs q3b 39.0% (p = 0.024) | 112 problems give SE ~4.3 pp, too small to rank two close runs | the rule was bypassed by the user's decision, disclosed under Limitations |
 | 10 | **HumanEval+ drops 8-10 pp in all three fine-tunes**, MBPP+ flat. Analysis of lost problems (R1/R2/R3 lost 25/25/17, gained 9/11/4): about 85% plain wrong logic, no sanitizer, syntax or truncation cause; shorter code, fewer comments, docstring dropped in 22-34% of q3b outputs | `FINDINGS.md` 2026-11-26, `scripts/he_flip_analysis.py` | a mild real regression tied to terser DS-1000-style code; the pooled test hides it because MBPP+ is larger |
 | 11 | **Contamination check:** the naive line rule flagged 16% of generic rows, all `from sklearn ... import` boilerplate; excluding imports leaves 6 rows | `scripts/check_contamination.py` | overlap metrics on code need an import exclusion |
