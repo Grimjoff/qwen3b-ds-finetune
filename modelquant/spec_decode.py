@@ -294,26 +294,53 @@ def validate_record(rec: dict) -> None:
 
 # --------------------------------------------------------------------------- HF wrapper (torch, lazy)
 
+def _split_output(out):
+    """(logits, cache) from a ModelOutput-like object OR a tuple/list (Unsloth's patched forward returns
+    (logits, past_key_values, ...) even when return_dict=True is requested)."""
+    if isinstance(out, (tuple, list)):
+        return out[0], (out[1] if len(out) > 1 else None)
+    return out.logits, getattr(out, "past_key_values", None)
+
+
+def _crop_cache(cache, length: int):
+    """Roll a KV cache back to `length` tokens. DynamicCache-like (has `crop`): in place. Legacy tuple of
+    per-layer (key, value[, ...]) tensors shaped [batch, heads, seq, dim]: returns a new tuple of sliced views."""
+    if cache is None:
+        return None
+    if hasattr(cache, "crop"):
+        cache.crop(length)
+        return cache
+    return tuple(tuple(t[..., :length, :] if hasattr(t, "shape") and len(t.shape) >= 3 else t for t in layer)
+                 for layer in cache)
+
+
 class HFStepModel:
-    """StepModel over a HF causal LM with a DynamicCache. Greedy argmax on the last-dim logits."""
+    """StepModel over a HF causal LM, greedy argmax on the logits. Cache is whatever the model returns
+    (DynamicCache for stock HF, legacy tuple for Unsloth's fast path) and is passed back unchanged; the first call
+    passes no cache so the model creates its own type."""
 
     def __init__(self, model, device="cuda"):
         self.model, self.device, self.cache, self.length = model, device, None, 0
 
     def reset(self):
-        from transformers import DynamicCache
-        self.cache, self.length = DynamicCache(), 0
+        self.cache, self.length = None, 0
 
     def extend(self, tokens):
         import torch
         ids = torch.tensor([tokens], device=self.device)
         pos = torch.arange(self.length, self.length + len(tokens), device=self.device).unsqueeze(0)
+        kw = {"past_key_values": self.cache} if self.cache is not None else {}
         with torch.no_grad():
-            out = self.model(input_ids=ids, past_key_values=self.cache, position_ids=pos, use_cache=True)
-        self.cache = out.past_key_values
+            out = self.model(input_ids=ids, position_ids=pos, use_cache=True, return_dict=True, **kw)
+        logits, cache = _split_output(out)
+        if cache is None:
+            raise RuntimeError("model returned no KV cache (use_cache not honoured)")
+        if logits.shape[1] != len(tokens):
+            raise RuntimeError(f"expected logits for all {len(tokens)} fed positions, got {logits.shape[1]}")
+        self.cache = cache
         self.length += len(tokens)
-        return out.logits[0].argmax(-1).tolist()
+        return logits[0].argmax(-1).tolist()
 
     def truncate(self, length):
-        self.cache.crop(length)
+        self.cache = _crop_cache(self.cache, length)
         self.length = length

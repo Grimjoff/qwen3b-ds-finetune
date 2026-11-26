@@ -186,3 +186,78 @@ def test_hf_step_model_matches_full_forward_tiny_random():
         res = sd.speculative_greedy(sd.HFStepModel(tgt, "cpu"), proposer, prompt, 4, set(), 24)
         assert res["tokens"] == ref["tokens"]
     assert res["accepted"] == res["proposed"]  # draft == target
+
+
+# ---- HFStepModel output/cache robustness (fake torch models, CPU) ----------------------------------
+
+class _Out:
+    def __init__(self, logits, cache):
+        self.logits, self.past_key_values = logits, cache
+
+
+class _DynLike:
+    """DynamicCache stand-in: one [1,1,seq,1] tensor of token ids, in-place crop."""
+    def __init__(self, t):
+        self.t = t
+
+    def crop(self, n):
+        self.t = self.t[..., :n, :]
+
+
+def _make_fake(style, noise=0):
+    torch = pytest.importorskip("torch")
+
+    class Fake:
+        def __init__(self):
+            self.cache_types = []
+
+        def __call__(self, input_ids, position_ids=None, past_key_values=None, use_cache=None, return_dict=None):
+            assert use_cache is True and return_dict is True
+            new = input_ids.float().reshape(1, 1, -1, 1)
+            if past_key_values is None:
+                old = new[..., :0, :]
+            elif style == "dyn":
+                assert isinstance(past_key_values, _DynLike)
+                old = past_key_values.t
+            else:
+                assert isinstance(past_key_values, tuple)
+                old = past_key_values[0][0]
+            assert position_ids[0, 0].item() == old.shape[2]  # positions continue from the (cropped) cache
+            full = torch.cat([old, new], dim=2)
+            ctx = [int(v) for v in full.reshape(-1)]
+            logits = torch.zeros(1, new.shape[2], VOCAB)
+            for j in range(new.shape[2]):
+                pre = ctx[:old.shape[2] + j + 1]
+                nxt = _truth(pre)
+                if noise and len(pre) % noise == 0:
+                    nxt = (nxt + 1) % VOCAB
+                logits[0, j, nxt] = 1.0
+            if style == "dyn":
+                return _Out(logits, _DynLike(full))
+            if style == "tuple":  # Unsloth-like: plain tuple, legacy cache, extra trailing element
+                return (logits, ((full, full),), None)
+            return _Out(logits, ((full, full),))  # ModelOutput-like with legacy tuple cache
+    return Fake()
+
+
+@pytest.mark.parametrize("style", ["modeloutput", "tuple", "dyn"])
+@pytest.mark.parametrize("noise", [0, 3])
+@pytest.mark.parametrize("k", [1, 4])
+def test_hf_step_model_output_styles_lossless(style, noise, k):
+    pytest.importorskip("torch")
+    stop = {5}
+    tgt = lambda: sd.HFStepModel(_make_fake(style), "cpu")
+    ref = sd.plain_greedy(tgt(), PROMPT, stop, 30)
+    assert ref["tokens"] == sd.plain_greedy(FakeLM(), PROMPT, stop, 30)["tokens"]
+    res = sd.speculative_greedy(tgt(), sd.ModelProposer(sd.HFStepModel(_make_fake(style, noise), "cpu")),
+                                PROMPT, k, stop, 30)
+    assert res["tokens"] == ref["tokens"]
+
+
+def test_crop_cache_both_kinds():
+    torch = pytest.importorskip("torch")
+    t = torch.arange(6.).reshape(1, 1, 6, 1)
+    assert sd._crop_cache(((t, t),), 2)[0][0].shape[2] == 2
+    d = _DynLike(t)
+    assert sd._crop_cache(d, 3) is d and d.t.shape[2] == 3
+    assert sd._crop_cache(None, 1) is None
