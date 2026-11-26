@@ -1,7 +1,7 @@
 # ModelQuant: QLoRA fine-tuning of a 3B code model on DS-1000, with an evaluation protocol that tries not to fool itself
 
 > **Status (2026-11-26): work in progress.** Sections marked `TODO (after ...)` wait for results that are not in yet
-> (R4 is training). Every number below is copied from a committed result file; nothing is extrapolated.
+> (R5 is next). Every number below is copied from a committed result file; nothing is extrapolated.
 
 ## Abstract
 
@@ -13,7 +13,7 @@ model without fine-tuning (+6.3 pp, McNemar p = 0.0015) and **29.3%** for Qwen2.
 retrieved few-shot prompting give no gain (28.7-29.7%). Costs: generated tokens drop by 41% vs the Coder base (avg 26.7 vs 45.3), but HumanEval+ drops
 7.9 pp (p = 0.007) and the pooled sanitized guardrail is flagged (-3.0 pp, p = 0.048). Much of the early gain was a *style* effect
 (copying the annotators' `def g` wrapper), found by per-problem analysis and removed by rewriting the training targets.
-Final recipe, seeds and the pooled 2-fold number: `TODO (after R4/Gate D/seeds)`.
+Final recipe, seeds and the pooled 2-fold number: `TODO (after Gate D/seeds)`.
 
 ## Motivation
 
@@ -64,7 +64,7 @@ Target styles: `raw` = DS-1000 reference solution as is, `inline` = the `def g` 
 | R2 `sft-mix-inline-q3b-s42` | 39.0% | [34.8, 43.3] | 194/498 | +9.6 [+5.2, +14.1], p < 0.001 | 27.9 |
 | `Qwen2.5-Coder-3B-Instruct` (no fine-tune) | 37.5% | [33.4, 41.9] | 187/498 | +8.2 [+4.2, +12.2], p < 0.001 | 45.3 |
 | R3 `sft-mix-inline-c3b-s42` | **43.8%** | [39.5, 48.2] | 218/498 | +14.5 [+10.0, +18.9], p < 0.001 | 26.7 |
-| R4 `rft-mix-c3b-s42` | `TODO (after R4)` | | | | |
+| R4 `rft-mix-c3b-s42` | 41.8% | [37.5, 46.1] | 208/498 | +12.4 [+8.2, +16.7], p < 0.001 | 30.8 |
 
 Paired contrasts that carry the story (`BENCHMARK.md`, `FINDINGS.md`): R3 vs Coder no-fine-tune +6.3 pp (61 vs 30 discordant, p = 0.0015);
 R3 vs R2 +4.8 pp (64 vs 40, p = 0.024); R2 vs R1 (inline vs raw targets) +2.8 pp (36 vs 22, p = 0.087, not significant);
@@ -79,7 +79,7 @@ Headline plot (pass@1 with CI vs generated tokens / latency): `TODO (P4.1 follow
 | R1 vs q3b | -9.8 pp (p = 0.009) | +0.8 pp (p = 0.813) | -2.4 pp (p = 0.241) |
 | R2 vs q3b | -8.5 pp (p = 0.029) | +1.3 pp (p = 0.620) | -1.7 pp (p = 0.426) |
 | R3 vs Coder | -7.9 pp (p = 0.007) | -0.8 pp (p = 0.743) | -3.0 pp (p = 0.048) **FLAG** |
-| R4 vs Coder | `TODO (after R4)` | | |
+| R4 vs Coder | -3.0 pp (p = 0.302) | -1.1 pp (p = 0.572) | -1.7 pp (p = 0.222) |
 
 Reference: Coder-3B beats q3b on sanitized pooled by +4.2 pp (p = 0.042). Source: `eval_results/general/GENERAL.md`.
 
@@ -105,7 +105,7 @@ Reference: Coder-3B beats q3b on sanitized pooled by +4.2 pp (p = 0.042). Source
 
 | Stage | Status |
 |---|---|
-| Stage 4, **R4 RFT** (`rft-mix-c3b-s42`): train on c3b's own verified samples (k = 8, T = 0.8, fold A; pass@8 54.1%, 211/390 problems covered; 390-row set, cap 3 per problem) | training. **Gate C rule (pre-registered 2026-11-26, before R4):** RFT wins only if fold B is significant (McNemar p < 0.05) and validation agrees; otherwise the sanitized pooled guardrail decides (significantly smaller drop wins); otherwise SFT on references. Result: `TODO (after R4)` |
+| Stage 4, **R4 RFT** (`rft-mix-c3b-s42`): train on c3b's own verified samples (k = 8, T = 0.8, fold A; pass@8 54.1%, 211/390 problems covered; 390-row set, cap 3 per problem) | done (2026-11-26). **Gate C rule (pre-registered 2026-11-26, before R4):** RFT wins only if fold B is significant (McNemar p < 0.05) and validation agrees; otherwise the sanitized pooled guardrail decides (significantly smaller drop wins); otherwise SFT on references. Result: R4 41.8% vs R3 43.8% (R4-only 35 / R3-only 45, p = 0.31), no separation; guardrail R4 vs R3 pooled p = 0.35, not significant; **Gate C = SFT on references** (tie rule). |
 | Stage 5, data mix (R5, Gate D), then seeds 1 and 2 of the final recipe | `TODO (after Gate D/seeds)`: mean +- std over 3 seeds |
 | Stage 6-7: held-out-library analysis, Kaggle reproduction, 2-fold pooled 1000-problem headline (P1.8), BigCodeBench | not started |
 | Phase 5: quantize the best model, report accuracy, latency and the guardrail per precision | not started (end goal) |

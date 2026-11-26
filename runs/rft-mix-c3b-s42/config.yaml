@@ -1,0 +1,41 @@
+run_name: rft-mix-c3b-s42
+base_model: unsloth/Qwen2.5-Coder-3B-Instruct
+seed: 42
+max_seq_length: 2048
+data:
+  sources:
+  - rft
+  - generic_curated
+  fold: A
+  dataset_path: ./processed_ml_dataset
+  generic_system_prompt: legacy
+  target_style: inline
+  decontaminate: true
+  rft_path: rft_data/c3b-k8-s42/rft_train.jsonl
+  repeat: {}
+  exclude_libraries: []
+  drop_random_like: []
+  validation: true
+lora:
+  r: 16
+  alpha: 16
+  dropout: 0.0
+  target_modules:
+  - q_proj
+  - k_proj
+  - v_proj
+  - o_proj
+  - gate_proj
+  - up_proj
+  - down_proj
+train:
+  epochs: 2
+  lr: 0.0001
+  batch_size: 2
+  grad_accum: 4
+  warmup_steps: 25
+  weight_decay: 0.01
+  scheduler: cosine
+  logging_steps: 10
+  response_only: true
+  evals_per_epoch: 2

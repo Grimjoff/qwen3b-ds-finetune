@@ -1,0 +1,37 @@
+{
+  "model": "models\\rft-mix-c3b-s42",
+  "tag": "rft-mix-c3b-s42",
+  "precision": "16bit",
+  "max_new_tokens": 768,
+  "harness_version": "general-2026-11-19",
+  "timestamp": "2026-11-26T06:16:35",
+  "datasets": {
+    "humaneval": {
+      "n": 164,
+      "truncated": 6
+    },
+    "mbpp": {
+      "n": 378,
+      "truncated": 1
+    }
+  },
+  "provenance": {
+    "git_commit": "a93449bd10402fc9639c6cc4df6133a6ab2c8d53+dirty",
+    "python": "3.11.4",
+    "lib_versions": {
+      "torch": "2.6.0+cu124",
+      "transformers": "5.17.0",
+      "trl": "1.15.0",
+      "peft": "0.21.2",
+      "unsloth": "2026.11.4",
+      "unsloth_zoo": "2026.11.4",
+      "bitsandbytes": "0.50.2",
+      "accelerate": "1.15.0",
+      "datasets": "4.8.5",
+      "torchao": "0.18.0",
+      "numpy": "2.4.6",
+      "evalplus": "0.3.1"
+    }
+  },
+  "generation_seconds": 4541.0
+}

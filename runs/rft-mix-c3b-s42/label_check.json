@@ -1,0 +1,6 @@
+{
+  "checked": 8,
+  "supervised_tokens": 1199,
+  "total_tokens": 1995,
+  "example_supervised_text": "# Import the necessary libraries\nimport numpy as np\nfrom sklearn.decomposition import NMF\n\n# Load the data \nratings = [[5, 3, 0, 1],\n            [4, 0, 0, 1],\n            [1, 1, 0, 5],\n            [1, 0, 0, 4],\n            [0, 1, 5, 4]]\n\n# Train the model\nmodel = NMF(n_components=2)\nmodel.fit(ratings)\n\n# Make predictions\nuser_preds = model.transform(ratings)\n\n# Make recommendations\nfor i in range(len(ratings)):\n    sorted_index = np.argsort(user_preds[i])[::-1]\n    print(\"User {} recommended movies: {}\".format(i+1, sorted_index))<|im_end|>"
+}
