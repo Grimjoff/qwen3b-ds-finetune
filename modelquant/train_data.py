@@ -1,4 +1,4 @@
-"""Training-data construction for `train.py` (P2.2). CPU only; heavy imports (datasets) are lazy.
+"""Training-data construction for `train.py`. CPU only; heavy imports (datasets) are lazy.
 
 A run config (YAML, see `configs/`) lists `data.sources`; each source contributes ChatML training texts:
 - `ds1000`: DS-1000 problems of `data.fold`, built by `build_ds1000_example` (single source of truth for prompts).
@@ -6,7 +6,7 @@ A run config (YAML, see `configs/`) lists `data.sources`; each source contribute
   prompt is `data.generic_system_prompt`: `legacy` (what `train_aligned.py` used, kept for reproduction),
   `ds1000` (the DS-1000 `SYSTEM_PROMPT`) or `none`.
 - `generic_raw`: `processed_ml_dataset` rows unchanged (what `train_baseline.py` used).
-- `rft` (P2.4): passing self-sampled solutions from `data.rft_path` (`scripts/rft_build.py`); replaces `ds1000` in R4.
+- `rft`: passing self-sampled solutions from `data.rft_path` (`scripts/rft_build.py`); replaces `ds1000` in R4.
 Everything is shuffled with the run seed.
 """
 import ast
@@ -83,7 +83,7 @@ def build_texts(data_cfg: dict, seed: int) -> tuple[list[str], dict[str, int]]:
         from datasets import load_from_disk
         generic_rows = [r["text"] for r in load_from_disk(data_cfg.get("dataset_path", "./processed_ml_dataset"))]
     if generic_rows is not None and data_cfg.get("decontaminate", True):
-        # P1.7: drop generic rows that overlap the evaluation fold (the fold we do not train on).
+        # Drop generic rows that overlap the evaluation fold (the fold we do not train on).
         from modelquant.contamination import contaminated_rows
         from modelquant.splits import other_fold
         bad = set(contaminated_rows(generic_rows, other_fold(data_cfg.get("fold", "A"))))
@@ -110,7 +110,7 @@ def build_texts(data_cfg: dict, seed: int) -> tuple[list[str], dict[str, int]]:
             part = curate_generic_texts(generic_rows, data_cfg.get("generic_system_prompt", "legacy"))
         else:
             part = list(generic_rows)
-        part, opt_stats = apply_options(part, libs, src, data_cfg, seed)   # P2.3/P2.10 row options (no-op by default)
+        part, opt_stats = apply_options(part, libs, src, data_cfg, seed)   # row options (no-op by default)
         counts[src] = len(part)
         counts.update({f"_{src}_{k}": v for k, v in opt_stats.items()})    # metadata, excluded from row totals
         texts += part
@@ -121,7 +121,7 @@ def build_texts(data_cfg: dict, seed: int) -> tuple[list[str], dict[str, int]]:
 
 
 def build_val_texts(data_cfg: dict) -> list[str]:
-    """P2.8: ChatML texts of the frozen validation subset (same target style as training), for eval loss.
+    """ChatML texts of the frozen validation subset (same target style as training), for eval loss.
     Empty when `data.validation` is off."""
     if not data_cfg.get("validation", False):
         return []

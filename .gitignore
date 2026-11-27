@@ -27,7 +27,7 @@ processed_ml_dataset/
 abc.txt
 
 
-# Training artifacts (P2.2+) and tooling caches
+# Training artifacts and tooling caches
 adapters/
 runs/*/checkpoints/
 runs/_logs/

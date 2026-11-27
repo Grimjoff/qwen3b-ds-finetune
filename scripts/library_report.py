@@ -1,11 +1,11 @@
-"""P2.10 analysis: per-library comparison of DS-1000 result JSONs on one library (default Numpy), CPU only.
+"""Held-out-library analysis: per-library comparison of DS-1000 result JSONs on one library (default Numpy), CPU only.
 
   python scripts/library_report.py --library Numpy --base eval_results/Qwen2.5-Coder-3B-Instruct_latest.json ^
       --arm in-domain=eval_results/<final>_latest.json --arm held-out=eval_results/<R10>_latest.json ^
       --arm size-matched=eval_results/<R11>_latest.json
 
 For every run: pass@1 with Wilson CI on that library's problems, the `def g(` wrapper rate in its raw outputs
-(P2.7 failure mode), and a paired McNemar / bootstrap comparison against the base and against the in-domain arm.
+(the raw-target failure mode), and a paired McNemar / bootstrap comparison against the base and against the in-domain arm.
 Refuses to mix runs with different protocol keys (split / harness version / exec env). Prints markdown.
 """
 import argparse

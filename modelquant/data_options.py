@@ -1,10 +1,9 @@
-"""Row-level data options for `train.py` (P2.3 data mix, P2.10 held-out library). Pure functions, CPU only.
+"""Row-level data options for `train.py` (data-mix ablations, held-out library). Pure functions, CPU only.
 
-Config keys under `data` (defaults in the pending patch `scripts/patches/p2.3-data-options.patch`, which also wires
-them into `train_data.build_texts`; this module is importable before the patch is applied):
-- `repeat: {source: k}`: repeat that source's rows k times (P2.3 upsampling, e.g. `{ds1000: 3}`).
-- `exclude_libraries: [Numpy]`: drop DS-1000-derived rows (`ds1000`, `rft`) of these libraries (P2.10 held-out arm).
-- `drop_random_like: [Numpy]`: size-matched control (P2.10): keep those libraries, but drop as many random rows of
+Config keys under `data` (defaults in `train_config.DEFAULTS`, applied in `train_data.build_texts`):
+- `repeat: {source: k}`: repeat that source's rows k times (upsampling, e.g. `{ds1000: 3}`).
+- `exclude_libraries: [Numpy]`: drop DS-1000-derived rows (`ds1000`, `rft`) of these libraries (held-out arm).
+- `drop_random_like: [Numpy]`: size-matched control: keep those libraries, but drop as many random rows of
   the OTHER libraries as there are rows of the listed ones (so the arm has the held-out arm's size).
 `exclude_libraries` and `drop_random_like` are mutually exclusive. Library ops apply only to sources that carry a
 library per row (`LIBRARY_SOURCES`); generic sources are never touched by them.

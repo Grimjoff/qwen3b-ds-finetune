@@ -1,5 +1,5 @@
 # Reproduces train_baseline.py (generic data only, no system prompt). One difference: the old script also
-# trained on prompt tokens; P2.2 always uses response-only loss. Not scheduled (see Retrain schedule, R6).
+# trained on prompt tokens; train.py always uses response-only loss. Not part of the reported runs.
 run_name: repro-baseline-q3b-s42
 data:
   sources: [generic_raw]

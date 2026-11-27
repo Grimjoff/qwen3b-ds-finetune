@@ -1,4 +1,4 @@
-"""P1.1: the committed DS-1000 folds must be family-disjoint, complete and stratified by library."""
+"""The committed DS-1000 folds must be family-disjoint, complete and stratified by library."""
 import json
 from collections import Counter
 

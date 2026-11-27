@@ -1,4 +1,4 @@
-"""Leak-free DS-1000 folds (P1.1).
+"""Leak-free DS-1000 folds.
 
 DS-1000 only has a `test` split of 1000 problems. Problems come in families: one Origin problem plus
 Surface / Semantic / Difficult-Rewrite perturbations of it, all sharing `metadata.perturbation_origin_id`
@@ -79,7 +79,7 @@ def check_no_leakage(metadatas: list[dict], folds: dict[str, list[int]]) -> None
 
 def build_validation(metadatas: list[dict], fold_a: list[int], frac: float = VAL_FRAC,
                      seed: int = VAL_SEED) -> list[int]:
-    """P2.8: family-grouped validation subset of fold A (~`frac` of its problems, stratified by library).
+    """Family-grouped validation subset of fold A (~`frac` of its problems, stratified by library).
     Whole families only, so no train/validation sibling leaks. Pure function of metadata, fold and seed."""
     by_lib: dict[str, dict[int, list[int]]] = defaultdict(lambda: defaultdict(list))
     for idx in fold_a:
@@ -126,7 +126,7 @@ def generate_validation(path: Path = VAL_PATH) -> dict:
     for i in val:
         lib_counts[metadatas[i]["library"]] += 1
     record = {
-        "description": "Family-grouped validation subset (~20%) of DS-1000 fold A (P2.8). Training with validation on "
+        "description": "Family-grouped validation subset (~20%) of DS-1000 fold A. Training with validation on "
                        "uses fold A minus these. Disjoint from fold B by construction. Frozen; do not regenerate.",
         "parent_split": SPLIT_PATH.name, "seed": VAL_SEED, "frac": VAL_FRAC, "n_problems": len(val),
         "n_families": len({family_key(metadatas[i]) for i in val}), "per_library": dict(sorted(lib_counts.items())),
@@ -165,7 +165,7 @@ def generate(path: Path = SPLIT_PATH) -> dict:
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description="DS-1000 grouped 2-fold split")
     ap.add_argument("--generate", action="store_true", help="Create splits/ds1000_grouped_2fold.json")
-    ap.add_argument("--generate_val", action="store_true", help="Create splits/ds1000_val_from_A.json (P2.8)")
+    ap.add_argument("--generate_val", action="store_true", help="Create splits/ds1000_val_from_A.json")
     args = ap.parse_args()
     if args.generate_val:
         r = generate_validation()

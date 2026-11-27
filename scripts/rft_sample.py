@@ -1,4 +1,4 @@
-"""P2.4 step 1 (GPU, no training): sample k completions per fold-A training problem from a model.
+"""RFT step 1 (GPU, no training): sample k completions per fold-A training problem from a model.
 
     python scripts/rft_sample.py --model unsloth/Qwen2.5-Coder-3B-Instruct --tag c3b-k8-s42
 

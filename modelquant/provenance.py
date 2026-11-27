@@ -1,4 +1,4 @@
-"""Run provenance: git commit and library versions, recorded in every result/run JSON (P3.2).
+"""Run provenance: git commit and library versions, recorded in every result/run JSON.
 
 Pure stdlib so it can be imported before unsloth/torch.
 """

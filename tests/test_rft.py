@@ -1,4 +1,4 @@
-"""P2.4: RFT selection / dedup / data-building logic on tiny synthetic inputs (CPU, no model, no test execution)."""
+"""RFT selection / dedup / data-building logic on tiny synthetic inputs (CPU, no model, no test execution)."""
 from pathlib import Path
 
 import pytest
@@ -145,18 +145,13 @@ def test_real_split_excludes_validation_and_fold_b():
     assert not idx & set(load_validation()) and not idx & set(fold_indices("B")) and len(idx) == 390
 
 
-def test_staged_r4_configs_match_sft_configs():
-    """Staged R4 configs (scripts/patches/rft-configs) differ from the matching SFT config only in name and data source."""
-    for k in ("q3b", "c3b"):
-        r4 = yaml.safe_load((ROOT / "scripts" / "patches" / "rft-configs" / f"rft-mix-{k}-s42.yaml").read_text(encoding="utf-8"))
-        sft = yaml.safe_load((ROOT / "configs" / f"sft-mix-raw-{k}-s42.yaml").read_text(encoding="utf-8"))
-        assert r4["run_name"] == f"rft-mix-{k}-s42" and r4["base_model"] == sft["base_model"] and r4["seed"] == sft["seed"]
-        assert r4["data"]["sources"] == ["rft", "generic_curated"] and r4["data"]["rft_path"].endswith("rft_train.jsonl")
-        d4 = {k2: v for k2, v in r4["data"].items() if k2 not in ("sources", "rft_path")}
-        ds = {k2: v for k2, v in sft["data"].items() if k2 != "sources"}
-        assert {**ds, "target_style": "raw"} == d4          # same fold/system prompt/validation
-        assert set(r4) - {"run_name", "data"} == set(sft) - {"run_name", "data"}
-
-
-def test_patch_file_present():
-    assert "SOURCES" in (ROOT / "scripts" / "patches" / "p2.4-rft-source.patch").read_text(encoding="utf-8")
+def test_r4_config_matches_sft_config():
+    """The R4 config differs from the matching SFT config (R3) only in name and data source."""
+    r4 = yaml.safe_load((ROOT / "configs" / "rft-mix-c3b-s42.yaml").read_text(encoding="utf-8"))
+    sft = yaml.safe_load((ROOT / "configs" / "sft-mix-inline-c3b-s42.yaml").read_text(encoding="utf-8"))
+    assert r4["run_name"] == "rft-mix-c3b-s42" and r4["base_model"] == sft["base_model"] and r4["seed"] == sft["seed"]
+    assert r4["data"]["sources"] == ["rft", "generic_curated"] and r4["data"]["rft_path"].endswith("rft_train.jsonl")
+    d4 = {k: v for k, v in r4["data"].items() if k not in ("sources", "rft_path")}
+    ds = {k: v for k, v in sft["data"].items() if k != "sources"}
+    assert ds == d4          # same fold/system prompt/validation/target style
+    assert set(r4) - {"run_name", "data"} == set(sft) - {"run_name", "data"}

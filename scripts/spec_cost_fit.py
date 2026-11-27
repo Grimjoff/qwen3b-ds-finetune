@@ -1,4 +1,4 @@
-"""CPU only: per-pass cost fit for speculative-decoding result JSONs (P6.2).
+"""CPU only: per-pass cost fit for speculative-decoding result JSONs.
 
 Least squares over the tasks of one file: total_seconds ~ a * target_passes + b * draft_passes + c.
 Prints ms per target pass (a), ms per draft pass (b) and the constant c (ms, per problem). The two pass counts

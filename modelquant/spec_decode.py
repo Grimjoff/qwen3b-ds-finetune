@@ -1,4 +1,4 @@
-"""P6.1: greedy speculative decoding with explicit acceptance accounting.
+"""Greedy speculative decoding with explicit acceptance accounting.
 
 Pure Python at import time (no torch), so the loop, metrics and JSON schema are unit-tested on CPU with fakes.
 `HFStepModel` (torch, imported lazily) wraps a HF causal LM + DynamicCache behind the small `StepModel` interface.
@@ -306,7 +306,7 @@ def _num(x, nd=1, sep=None, y=None) -> str:
 def spec_table_lines(recs: list[dict]) -> list[str]:
     """Markdown table for the BENCHMARK.md speculative-decoding section (empty list if there are no records).
     One row per result record (`fold`/`subset` scope), sorted by target, draft, k, scope. Includes decode tok/s p50
-    and latency p50/p95 of the speculative runs (P6.2)."""
+    and latency p50/p95 of the speculative runs."""
     rows = []
     for r in recs:
         m, s = r["metadata"], r["summary"]

@@ -1,4 +1,4 @@
-"""P2.7: `normalize_reference` / `reference_body(style="inline")` (CPU only)."""
+"""`normalize_reference` / `reference_body(style="inline")` (CPU only)."""
 import ast
 
 import pytest

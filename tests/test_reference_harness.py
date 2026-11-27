@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 pytest.importorskip("datasets")
 import check_references as C  # noqa: E402
 
-# 20 problems across all libraries, including ones that failed before P0.2 (flattened blocks,
+# 20 problems across all libraries, including ones the first harness version failed (flattened blocks,
 # END SOLUTION `return` tail, `return` outside function, helper def before the slot).
 SAMPLE = [0, 15, 111, 160,                 # Pandas
           340, 408, 450,                   # Numpy

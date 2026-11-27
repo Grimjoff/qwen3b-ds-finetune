@@ -1,4 +1,4 @@
-"""P2.8 one-time check that response-only loss masks exactly what it should. CPU only, no model needed.
+"""One-time check that response-only loss masks exactly what it should. CPU only, no model needed.
 
 For ChatML token ids: every token of every system/user turn and every `<|im_start|>assistant\n` header must have
 label -100; every assistant content token, including the closing `<|im_end|>`, must have label == its input id.

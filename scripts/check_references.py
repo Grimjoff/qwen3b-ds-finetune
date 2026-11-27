@@ -78,7 +78,7 @@ def main():
     ap.add_argument("--libs", nargs="+", help="only these libraries (e.g. Pandas Scipy)")
     ap.add_argument("--workers", type=int, default=None, help="parallel test workers (default: CPU cores - 1; 1 = serial)")
     ap.add_argument("--normalized", action="store_true",
-                    help="check the P2.7 `inline`-style references (normalize_reference) instead of the raw ones; "
+                    help="check the `inline`-style references (normalize_reference) instead of the raw ones; "
                          "prints converted / kept-raw counts per library, default --out becomes reference_check_normalized.json")
     ap.add_argument("--exec_python", default=None)
     ap.add_argument("--exec_timeout", type=int, default=60)

@@ -1,4 +1,4 @@
-"""P2.4 step 3 (CPU): build the RFT training set from scored samples.
+"""RFT step 3 (CPU): build the RFT training set from scored samples.
 
     python scripts/rft_build.py --tag c3b-k8-s42 --cap 2 --max_rows 390 [--target_style raw|inline]
 

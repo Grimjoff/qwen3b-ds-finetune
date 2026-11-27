@@ -1,4 +1,4 @@
-"""CPU tests for the P2.3/P2.10 row-level data options (modelquant/data_options.py)."""
+"""CPU tests for the row-level data options (modelquant/data_options.py)."""
 import pytest
 
 from modelquant.data_options import apply_options, validate_options

@@ -1,6 +1,6 @@
 # R1: the current Instruct_Aligned recipe through train.py.
 # No intended difference vs the old train_aligned.py (same data, mix, hyperparameters, seed 42).
-# P2.8: validation on, so R1 trains on fold A minus ~112 held-out problems (a deliberate small difference vs Aligned).
+# Validation on, so R1 trains on fold A minus ~112 held-out problems (a deliberate small difference vs Aligned).
 run_name: sft-mix-raw-q3b-s42
 base_model: unsloth/Qwen2.5-3B-Instruct
 seed: 42
@@ -8,4 +8,4 @@ data:
   sources: [ds1000, generic_curated]
   fold: A
   generic_system_prompt: legacy
-  validation: true   # P2.8: fold A minus the frozen validation subset (splits/ds1000_val_from_A.json)
+  validation: true   # Fold A minus the frozen validation subset (splits/ds1000_val_from_A.json)

@@ -1,4 +1,4 @@
-"""P2.8: frozen validation subset (family-disjoint from the rest of fold A and from fold B) + curve collection."""
+"""Frozen validation subset (family-disjoint from the rest of fold A and from fold B) + curve collection."""
 import json
 
 import pytest

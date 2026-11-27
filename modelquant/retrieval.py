@@ -1,4 +1,4 @@
-"""BM25 retrieval of few-shot examples (P1.6). Pure Python, no extra dependency.
+"""BM25 retrieval of few-shot examples. Pure Python, no extra dependency.
 
 Index = train-fold problems only (prompt text). For an eval problem, `retrieve` returns the top-k most similar
 train rows, skipping rows that are too long (prompt + solution > MAX_CHARS, to bound prompt length) and

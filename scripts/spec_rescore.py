@@ -1,4 +1,4 @@
-"""P6.1: do the lossless mismatches change pass@1? Runs the normal DS-1000 tests (same extraction, fitting and
+"""Do the lossless mismatches change pass@1? Runs the normal DS-1000 tests (same extraction, fitting and
 parallel runner in `.venv-exec` as `eval_ds1000.py --rescore`) on the stored `plain_text` and `spec_text` of every
 task of a spec-decode result JSON whose two texts differ, and prints/writes the comparison. CPU only.
 

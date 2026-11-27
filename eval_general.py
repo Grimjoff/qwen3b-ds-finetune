@@ -1,4 +1,4 @@
-"""General-coding regression check (P1.4): HumanEval+ and MBPP+ via evalplus, greedy.
+"""General-coding regression check: HumanEval+ and MBPP+ via evalplus, greedy.
 
 Stages (evalplus' sandbox needs Linux; generation and sanitizing run anywhere):
 

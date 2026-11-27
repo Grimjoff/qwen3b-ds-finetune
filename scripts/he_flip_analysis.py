@@ -1,4 +1,4 @@
-"""P1.10: per-problem flip analysis of HumanEval+/MBPP+ (fine-tune vs its own base). CPU only, reads stored results.
+"""Per-problem flip analysis of HumanEval+/MBPP+ (fine-tune vs its own base). CPU only, reads stored results.
 
 Usage: python scripts/he_flip_analysis.py [--dataset humaneval|mbpp] [--json out.json] [--detail]
 """

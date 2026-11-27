@@ -9,4 +9,4 @@ data:
   sources: [ds1000, generic_curated]
   fold: A
   generic_system_prompt: legacy
-  validation: true   # P2.8: fold A minus the frozen validation subset (splits/ds1000_val_from_A.json)
+  validation: true   # Fold A minus the frozen validation subset (splits/ds1000_val_from_A.json)

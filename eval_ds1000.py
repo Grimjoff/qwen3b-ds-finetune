@@ -23,7 +23,7 @@ from modelquant.splits import SPLIT_PATH, VAL_PATH, fold_indices, load_validatio
 from modelquant.stats import compare_runs, describe_protocol, protocol_key, wilson_ci
 
 # Bump on any change that can alter a verdict (extract/fit/exec harness). Runs are only compared in the
-# report when they share it (P1.2). Legacy runs have none and are shown but never compared.
+# report when they share it. Legacy runs have none and are shown but never compared.
 HARNESS_VERSION = "2026-11-18-p0"
 BASE_TAG = "Qwen2.5-3B-Instruct"
 
@@ -526,7 +526,7 @@ def _stats_sections(sorted_models: list[dict]) -> list[str]:
             lines.append(f"| `{run['metadata']['model_tag']}` | {ptype} | {d['pass_rate_pct']:.1f}% "
                          f"| {_fmt_ci(d['passed'], d['total'])} | {d['passed']}/{d['total']} |")
     if not any_row:
-        lines.append("| n/a (runs predate P1.2; re-run or `--rescore`) | | | | |")
+        lines.append("| n/a (legacy runs without a protocol key; re-run or `--rescore`) | | | | |")
     return lines
 
 
@@ -534,7 +534,7 @@ SPEC_DIR_NAME = "spec"
 
 
 def _spec_section(spec_dir: Path) -> list[str]:
-    """P6.1: speculative-decoding table from eval_results/spec/*_latest.json (`_rescore` and timestamped files are
+    """Speculative-decoding table from eval_results/spec/*_latest.json (`_rescore` and timestamped files are
     skipped). Returns [] when there are no results, so the section is omitted."""
     from modelquant.spec_decode import spec_table_lines
     recs = []
@@ -548,7 +548,7 @@ def _spec_section(spec_dir: Path) -> list[str]:
     table = spec_table_lines(recs)
     if not table:
         return []
-    return ["", "## Speculative decoding (P6.1, P6.2)", "",
+    return ["", "## Speculative decoding", "",
             "> Own greedy draft/verify loop, batch size 1, `max_new_tokens=256`, harness `2026-11-18-p0`. alpha = accepted / proposed "
             "draft tokens (micro average, bootstrap CI over problems); speed-up = plain greedy latency / speculative latency "
             "(paired bootstrap; < 1 means slower). `fold` rows cover all of fold B (latency shown for every problem), `subset` rows the "
@@ -663,7 +663,7 @@ def generate_benchmark_report(
             f"| {tax.get('RUNTIME_ERROR', 0)} | {tax.get('TIMEOUT', 0)} |"
         )
 
-    # Top raw exception types (runs from before P0.4 have no `exception_types`)
+    # Top raw exception types (older runs have no `exception_types`)
     lines.extend([
         "",
         "### Top exception types (failed tests)",
@@ -842,7 +842,7 @@ def eval_accuracy(
 ):
     """Accuracy mode: batched greedy generation, then parallel tests. Stores raw outputs.
 
-    `subset="val"` (P2.8): evaluate the frozen validation subset of fold A instead of a whole fold. Results go to
+    `subset="val"`: evaluate the frozen validation subset of fold A instead of a whole fold. Results go to
     `eval_results/val/` (never the leaderboard), with split fold `A-val`, so they can't be mixed with fold-B runs.
 
     `shots` > 0: few-shot prompting with that many examples from the train fold (the other fold)."""
@@ -878,7 +878,7 @@ def eval_accuracy(
     t0 = time.perf_counter()
     shot_rows, shot_info, per_task_shots = [], None, None
     if shots and retrieve:
-        # P1.6: per-problem shots = top-k BM25 matches of the question among train-fold problems only.
+        # Per-problem shots = top-k BM25 matches of the question among train-fold problems only.
         train_fold = other_fold(fold)
         train_idx = fold_indices(train_fold)
         retriever = ShotRetriever([ds[i] for i in train_idx], train_idx)
@@ -1089,7 +1089,7 @@ if __name__ == "__main__":
                         help="DS-1000 fold to evaluate on (splits/ds1000_grouped_2fold.json). Default B = "
                              "held-out fold when training on A")
     parser.add_argument("--subset", choices=["val"], default=None,
-                        help="P2.8: evaluate the frozen validation subset of fold A (use with --fold A); "
+                        help="Evaluate the frozen validation subset of fold A (use with --fold A); "
                              "results go to eval_results/val/")
     parser.add_argument("--limit", type=int, default=None, help="Evaluate only the first N problems of the fold (debugging)")
     parser.add_argument("--max_new_tokens", type=int, default=256, help="Maximum new tokens to generate")
@@ -1097,7 +1097,7 @@ if __name__ == "__main__":
     parser.add_argument("--shots", type=int, default=0,
                         help="Few-shot prompting: number of DS-1000 examples taken from the train fold (default 0)")
     parser.add_argument("--retrieve", choices=["bm25"], default=None,
-                        help="P1.6: with --shots K, pick each problem's K shots by BM25 similarity over the train "
+                        help="With --shots K, pick each problem's K shots by BM25 similarity over the train "
                              "fold instead of the fixed seed-0 shots (run tag gets -bm25)")
     parser.add_argument("--tag", type=str, default=None,
                         help="Result name in the report (default: model dir name, plus -<k>shot with --shots)")

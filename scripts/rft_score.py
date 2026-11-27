@@ -1,4 +1,4 @@
-"""P2.4 step 2 (CPU, tests in `.venv-exec`): score the sampled completions with the DS-1000 harness.
+"""RFT step 2 (CPU, tests in `.venv-exec`): score the sampled completions with the DS-1000 harness.
 
     python scripts/rft_score.py --tag c3b-k8-s42 [--exec_python .venv-exec\\Scripts\\python.exe] [--workers N]
 

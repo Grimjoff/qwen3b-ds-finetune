@@ -1,4 +1,4 @@
-"""P2.8: scripts/val_curve.py collection and verdict (no GPU)."""
+"""Scripts/val_curve.py collection and verdict (no GPU)."""
 import importlib.util
 import json
 from pathlib import Path

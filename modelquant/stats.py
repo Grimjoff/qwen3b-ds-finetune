@@ -1,4 +1,4 @@
-"""Statistics for benchmark reports (P1.2). Pure Python + numpy, no torch/unsloth, so it is testable anywhere.
+"""Statistics for benchmark reports. Pure Python + numpy, no torch/unsloth, so it is testable anywhere.
 
 - `wilson_ci`: 95% Wilson score interval for a pass rate.
 - `mcnemar_exact`: two-sided exact McNemar test on the discordant pairs of two paired runs.

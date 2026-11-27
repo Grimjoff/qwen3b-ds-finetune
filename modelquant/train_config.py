@@ -1,4 +1,4 @@
-"""YAML run configs for `train.py` (P2.2): defaults, validation, naming, overrides. CPU only."""
+"""YAML run configs for `train.py`: defaults, validation, naming, overrides. CPU only."""
 import copy
 import re
 from pathlib import Path
@@ -20,19 +20,19 @@ DEFAULTS = {
         "fold": "A",
         "dataset_path": "./processed_ml_dataset",
         "generic_system_prompt": "legacy",
-        "target_style": "raw",             # P2.7: raw | inline (DS-1000 `def g` wrapper unwrapped)
-        "decontaminate": True,             # P1.7: drop generic rows overlapping the eval fold (13-gram / long-line)
-        "rft_path": None,                  # P2.4: rft_train.jsonl from scripts/rft_build.py (source `rft`)
-        "repeat": {},                      # P2.3: {source: k} repeat a source's rows k times (e.g. {ds1000: 3})
-        "exclude_libraries": [],           # P2.10: drop ds1000/rft rows of these libraries (held-out arm)
-        "drop_random_like": [],            # P2.10: size-matched control, see modelquant/data_options.py
-        "validation": False,               # P2.8: hold out the frozen validation subset of fold A (needs fold A)
+        "target_style": "raw",             # raw | inline (DS-1000 `def g` wrapper unwrapped)
+        "decontaminate": True,             # drop generic rows overlapping the eval fold (13-gram / long-line)
+        "rft_path": None,                  # rft_train.jsonl from scripts/rft_build.py (source `rft`)
+        "repeat": {},                      # {source: k} repeat a source's rows k times (e.g. {ds1000: 3})
+        "exclude_libraries": [],           # drop ds1000/rft rows of these libraries (held-out arm)
+        "drop_random_like": [],            # size-matched control, see modelquant/data_options.py
+        "validation": False,               # hold out the frozen validation subset of fold A (needs fold A)
     },
     "lora": {"r": 16, "alpha": 16, "dropout": 0.0,
              "target_modules": ["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj"]},
     "train": {"epochs": 2, "lr": 1e-4, "batch_size": 2, "grad_accum": 4, "warmup_steps": 25,
               "weight_decay": 0.01, "scheduler": "cosine", "logging_steps": 10, "response_only": True,
-              "evals_per_epoch": 2},       # P2.8: eval_loss on the validation subset (only if data.validation)
+              "evals_per_epoch": 2},       # eval_loss on the validation subset (only if data.validation)
 }
 RUN_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 
@@ -71,7 +71,7 @@ def validate(cfg: dict) -> dict:
         raise ValueError("data.validation needs fold A and the ds1000 or rft source")
     validate_options(d)
     if not cfg["train"]["response_only"]:
-        raise ValueError("train.response_only=false is not supported: P2.2 always trains on responses only")
+        raise ValueError("train.response_only=false is not supported: train.py always trains on responses only")
     return cfg
 
 

@@ -1,4 +1,4 @@
-"""P2.8: the response-only label-mask checker (pure id logic; no tokenizer needed)."""
+"""The response-only label-mask checker (pure id logic; no tokenizer needed)."""
 import pytest
 
 from modelquant.label_check import check_dataset_masks, check_label_mask, expected_supervised

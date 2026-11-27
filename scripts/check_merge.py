@@ -1,4 +1,4 @@
-"""P2.1: is a merged model = original bf16 weights + LoRA delta, or dequantized NF4 weights + delta?
+"""Is a merged model = original bf16 weights + LoRA delta, or dequantized NF4 weights + delta?
 
 CPU only. Compares a merged model dir with the bf16 base. Reports:
   * non-LoRA tensors: exact match fraction / max abs diff

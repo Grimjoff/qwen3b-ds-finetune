@@ -1,4 +1,4 @@
-"""CPU tests for the train.py config/data layer (P2.2)."""
+"""CPU tests for the train.py config/data layer."""
 import re
 from pathlib import Path
 
@@ -78,7 +78,7 @@ def test_validation_flag_and_r1_r2_use_it(tmp_path):
 
 
 def test_c3b_configs_differ_from_q3b_only_in_name_and_base():
-    """R3 (P2.9): the Coder-3B runs must be the Gate A recipe with nothing else changed."""
+    """R3: the Coder-3B runs must be the Gate A recipe with nothing else changed."""
     for style in ("raw", "inline"):
         q = load_config(ROOT / "configs" / f"sft-mix-{style}-q3b-s42.yaml")
         c = load_config(ROOT / "configs" / f"sft-mix-{style}-c3b-s42.yaml")

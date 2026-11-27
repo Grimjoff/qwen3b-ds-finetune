@@ -1,4 +1,4 @@
-"""P1.7: overlap of the generic training data with DS-1000 (CPU only).
+"""Overlap of the generic training data with DS-1000 (CPU only).
 
   python scripts/check_contamination.py            # report + write splits/contamination_generic.json
 

@@ -1,4 +1,4 @@
-"""Decontamination of generic training rows against DS-1000 (P1.7). CPU only.
+"""Decontamination of generic training rows against DS-1000. CPU only.
 
 A generic row (ChatML text of `processed_ml_dataset`) is a hit against a DS-1000 problem when
 - its normalized word stream shares a 13-gram with the problem's prompt + reference solution, or

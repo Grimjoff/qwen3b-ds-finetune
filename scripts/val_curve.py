@@ -1,4 +1,4 @@
-"""P2.8: validation curve of a training run (pass@1 + avg tokens + eval loss per epoch).
+"""Validation curve of a training run (pass@1 + avg tokens + eval loss per epoch).
 
     # GPU, sequential (one eval_ds1000 run per epoch adapter; add --with_base for the epoch-0 point):
     python scripts/val_curve.py sft-mix-raw-q3b-s42 --eval --with_base

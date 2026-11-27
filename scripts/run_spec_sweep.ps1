@@ -1,13 +1,12 @@
-# P6.2 GPU plan: speculative-decoding baselines, k sweep on the fixed 50-problem latency subset (never on fold B).
-# NOT run yet. Start from the repo root when no training/eval job holds the GPU:
-#     powershell -ExecutionPolicy Bypass -File scripts\run_p62.ps1
+# Speculative-decoding k sweep on the fixed 50-problem latency subset (never on fold B); produced eval_results/spec/*_subset.
+# Run from the repo root when no training/eval job holds the GPU:
+#     powershell -ExecutionPolicy Bypass -File scripts\run_spec_sweep.ps1
 # Resumable: a run whose result (eval_results\spec\<tag>_latest.json) already exists is skipped.
-# Already measured in P6.1 (target Instruct_Aligned, k = 4 only) and not repeated here.
 #
 # Runs (2 targets x 3 drafts x k in {2,4,6,8} = 24, each ~3-6 min incl. model load, plain+spec per problem):
 #   targets: unsloth/Qwen2.5-3B-Instruct (base, 16-bit)   and   models/sft-mix-inline-c3b-s42 (R3, final recipe, 16-bit)
 #   drafts : prompt lookup | unsloth/Qwen2.5-0.5B-Instruct (bf16) | unsloth/Qwen2.5-1.5B-Instruct (--draft_4bit)
-# Estimated total GPU time: about 2 h (range 1.5-3 h); the first 1.5B run downloads ~3 GB from the HF hub.
+# Total GPU time about 2 h on an RTX 3070; the first 1.5B run downloads ~3 GB from the HF hub.
 # Result tags: <target>__<lookup|draft[-4bit]>_k<k>_subset (the 4-bit draft cannot collide with a bf16 draft).
 
 $ErrorActionPreference = "Continue"
@@ -17,7 +16,7 @@ New-Item -ItemType Directory -Force $logDir | Out-Null
 
 function Invoke-Step {
     param([string]$Name, [string[]]$StepArgs)
-    $log = Join-Path $logDir ("p62_" + $Name + ".log")
+    $log = Join-Path $logDir ("spec_sweep_" + $Name + ".log")
     Write-Host ("[" + (Get-Date -Format "HH:mm:ss") + "] " + $Name)
     & $py @StepArgs 2>&1 | ForEach-Object { "$_" } | Out-File -Encoding utf8 $log
     Write-Host ("    exit " + $LASTEXITCODE + " -> " + $log)

@@ -1,4 +1,4 @@
-"""CPU tests for the generic-data decontamination (P1.7)."""
+"""CPU tests for the generic-data decontamination."""
 from modelquant.contamination import NGRAM, build_index, find_hits, long_lines
 
 DOC = "How do I merge two frames on a key column and keep every row from the left one?\nresult = left.merge(right, on='key', how='left').reset_index(drop=True)"

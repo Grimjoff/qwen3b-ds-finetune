@@ -1,9 +1,7 @@
-"""keep_merged config key (adapter-only storage). Skipped until the pending patch scripts/patches/adapter-only-storage.patch is applied."""
+"""keep_merged config key (adapter-only storage)."""
 import pytest
 
 from modelquant import train_config as tc
-
-pytestmark = pytest.mark.skipif("keep_merged" not in tc.DEFAULTS, reason="adapter-only-storage patch not applied")
 
 
 def _cfg(tmp_path, text):

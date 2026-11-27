@@ -127,7 +127,7 @@
 | `Instruct_Aligned` | 16bit | 50 | 30.0 | 0.136 | 32.5 | 1.05 | 1.04 | 1.76 | 6109 MB | NVIDIA GeForce RTX 3070 |
 | `Qwen2.5-3B-Instruct` | 16bit | 50 | 48.0 | 0.158 | 32.8 | 1.65 | 0.99 | 5.56 | 6109 MB | NVIDIA GeForce RTX 3070 |
 
-## Speculative decoding (P6.1, P6.2)
+## Speculative decoding
 
 > Own greedy draft/verify loop, batch size 1, `max_new_tokens=256`, harness `2026-11-18-p0`. alpha = accepted / proposed draft tokens (micro average, bootstrap CI over problems); speed-up = plain greedy latency / speculative latency (paired bootstrap; < 1 means slower). `fold` rows cover all of fold B (latency shown for every problem), `subset` rows the fixed 50-problem latency subset. Lossless mismatches = problems whose speculative output differs from plain greedy (bf16 near-ties between Unsloth's single-token decode kernel and the multi-token verify pass; deterministic). Source: `eval_results/spec/`, `scripts/spec_decode_bench.py`.
 

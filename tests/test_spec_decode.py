@@ -1,4 +1,4 @@
-"""P6.1: speculative-decoding loop, metrics and record schema (CPU, fakes only)."""
+"""Speculative-decoding loop, metrics and record schema (CPU, fakes only)."""
 import itertools
 
 import pytest

@@ -1,4 +1,4 @@
-"""CPU tests for scripts/library_report.py (P2.10 analysis)."""
+"""CPU tests for scripts/library_report.py."""
 import sys
 from pathlib import Path
 

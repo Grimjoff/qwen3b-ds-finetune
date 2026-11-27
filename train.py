@@ -1,4 +1,4 @@
-"""Unified QLoRA training (P2.2): one YAML config -> adapter + merged 16-bit model + run record.
+"""Unified QLoRA training: one YAML config -> adapter + merged 16-bit model + run record.
 
     python train.py configs/sft-mix-raw-q3b-s42.yaml [--eval] [--set train.epochs=3 ...]
 
@@ -84,7 +84,7 @@ def main():
 
     adapter_tmp = paths["model"].with_name(paths["model"].name + "_adapter")
     adapter_tmp.mkdir(parents=True, exist_ok=True)
-    # P2.8: with validation on, log eval_loss `evals_per_epoch` times per epoch and keep one adapter per epoch
+    # With validation on, log eval_loss `evals_per_epoch` times per epoch and keep one adapter per epoch
     # (checkpoint-<step> under <adapter_tmp>/); the per-epoch val pass@1 is run afterwards by scripts/val_curve.py.
     eval_kw = {"save_strategy": "no"}
     if val_texts:
@@ -102,7 +102,7 @@ def main():
             logging_steps=t["logging_steps"], optim="adamw_8bit", output_dir=str(adapter_tmp), seed=cfg["seed"], **eval_kw))
     trainer = train_on_responses_only(
         trainer, instruction_part="<|im_start|>user\n", response_part="<|im_start|>assistant\n")
-    # P2.8 one-time check: labels are -100 on all system/user tokens and the assistant header, real on the
+    # One-time check: labels are -100 on all system/user tokens and the assistant header, real on the
     # assistant tokens incl. <|im_end|>. Fails before any training step if the mask is wrong.
     from modelquant.label_check import check_dataset_masks
     label_report = check_dataset_masks(trainer.train_dataset, tokenizer, n=8)

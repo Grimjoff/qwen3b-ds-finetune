@@ -1,5 +1,5 @@
 {
- "description": "Family-grouped validation subset (~20%) of DS-1000 fold A (P2.8). Training with validation on uses fold A minus these. Disjoint from fold B by construction. Frozen; do not regenerate.",
+ "description": "Family-grouped validation subset (~20%) of DS-1000 fold A. Training with validation on uses fold A minus these. Disjoint from fold B by construction. Frozen; do not regenerate.",
  "parent_split": "ds1000_grouped_2fold.json",
  "seed": 4321,
  "frac": 0.2,

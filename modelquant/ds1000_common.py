@@ -122,7 +122,7 @@ def _inline_wrapper(code: str) -> str | None:
 
 
 def normalize_reference(code: str) -> str | None:
-    """Target style `inline` (P2.7): strip BEGIN/END SOLUTION markers and inline the DS-1000 annotator wrapper
+    """Target style `inline`: strip BEGIN/END SOLUTION markers and inline the DS-1000 annotator wrapper
     (`def g(df): ... return X` + `result = g(df.copy())`) into plain statements (`result = X`).
 
     Returns the normalized code (== marker-stripped input when there is no `def`), or None when a `def` is
@@ -156,7 +156,7 @@ def build_ds1000_prompt(raw_prompt: str, shots: list | None = None) -> str:
     """Prompt up to the assistant turn. Use this for both training and inference.
 
     `shots` (optional): DS-1000 rows (dicts with `prompt` and `reference_code`) rendered as earlier
-    user/assistant turns, in the same format as the final question (few-shot prompting, P1.3).
+    user/assistant turns, in the same format as the final question (few-shot prompting).
     Shots must come from the train fold, never from the eval fold. Without shots the prompt is unchanged.
     """
     text = f"<|im_start|>system\n{SYSTEM_PROMPT}<|im_end|>\n"

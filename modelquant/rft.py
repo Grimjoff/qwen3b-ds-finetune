@@ -1,10 +1,10 @@
-"""Rejection-sampling fine-tuning data (P2.4). CPU only, no model or test execution in here.
+"""Rejection-sampling fine-tuning data. CPU only, no model or test execution in here.
 
 Pipeline (scripts: `rft_sample.py` GPU -> `rft_score.py` tests in `.venv-exec` -> `rft_build.py` CPU):
 - samples.jsonl: one record per sampled completion {dataset_index, sample_id, raw_output, stop_reason, ...}
 - scored.jsonl:  same + {solution, passed, status, error_type, duplicate_of}
 - rft_train.jsonl: selected passing solutions as ChatML training texts, one per row, consumed by `train.py`
-  through the `rft` data source (needs the pending patch in `scripts/patches/`).
+  through the `rft` data source.
 
 Selection rules (each is counted in the stats so nothing is dropped silently): passed only; complete outputs only
 (stop_reason != MAX_TOKENS); non-empty; no top-level `assert` (the model's invented self-tests);

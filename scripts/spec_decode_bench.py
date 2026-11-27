@@ -1,4 +1,4 @@
-"""P6.1: speculative-decoding harness (GPU). Greedy, batch size 1, own draft/verify loop with acceptance stats.
+"""Speculative-decoding harness (GPU). Greedy, batch size 1, own draft/verify loop with acceptance stats.
 
     # prompt lookup (no draft model), fixed 50-problem latency subset:
     python scripts/spec_decode_bench.py --model models/<target> --draft_mode prompt_lookup --num_draft 4 --scope subset
