@@ -1,4 +1,4 @@
-# R1 (TASKS.md Retrain schedule): the current Instruct_Aligned recipe through train.py.
+# R1: the current Instruct_Aligned recipe through train.py.
 # No intended difference vs the old train_aligned.py (same data, mix, hyperparameters, seed 42).
 # P2.8: validation on, so R1 trains on fold A minus ~112 held-out problems (a deliberate small difference vs Aligned).
 run_name: sft-mix-raw-q3b-s42

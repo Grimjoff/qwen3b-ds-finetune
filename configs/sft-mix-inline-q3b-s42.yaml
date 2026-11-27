@@ -1,4 +1,4 @@
-# R2 (TASKS.md Retrain schedule, P2.7 / Gate A): identical to R1 except data.target_style: inline.
+# R2 (Gate A): identical to R1 except data.target_style: inline.
 # Do not change anything else between the two. Run only after R1 (or R1') is accepted.
 run_name: sft-mix-inline-q3b-s42
 base_model: unsloth/Qwen2.5-3B-Instruct

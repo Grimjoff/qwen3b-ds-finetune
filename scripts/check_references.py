@@ -1,4 +1,4 @@
-"""Harness validation (TASKS.md P0.3): run DS-1000 `reference_code` through exactly the same
+"""Harness validation: run DS-1000 `reference_code` through exactly the same
 extract_solution -> fit_solution_to_context -> run_ds1000_test path as model outputs.
 
 Every correct reference must pass; any failure is a harness bug (or a broken problem), not a model error.

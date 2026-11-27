@@ -4,7 +4,7 @@
 
 Problems: fold A minus the frozen validation subset (`train_indices("A", True)`), i.e. exactly the DS-1000 problems an
 SFT run with `data.validation: true` trains on. Prompts come from `build_ds1000_prompt` (same as train and eval).
-Sampling: T=0.8, top_p=0.95 (TASKS.md P2.4), `max_new_tokens` 256 like the eval harness (longer samples would fail the
+Sampling: T=0.8, top_p=0.95, `max_new_tokens` 256 like the eval harness (longer samples would fail the
 eval cap anyway). Output `rft_data/<tag>/samples.jsonl`, appended per batch, so a crash/Ctrl-C loses at most one
 batch: rerun the same command and finished problems are skipped. Meta (model, sampling params, seed, provenance) in
 `rft_data/<tag>/sample_meta.json`. Then run `scripts/rft_score.py`.

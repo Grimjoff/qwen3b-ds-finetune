@@ -553,8 +553,8 @@ def _spec_section(spec_dir: Path) -> list[str]:
             "draft tokens (micro average, bootstrap CI over problems); speed-up = plain greedy latency / speculative latency "
             "(paired bootstrap; < 1 means slower). `fold` rows cover all of fold B (latency shown for every problem), `subset` rows the "
             "fixed 50-problem latency subset. Lossless mismatches = problems whose speculative output differs from plain greedy "
-            "(bf16 near-ties between Unsloth's single-token decode kernel and the multi-token verify pass; deterministic, "
-            "see FINDINGS.md). Source: `eval_results/spec/`, `scripts/spec_decode_bench.py`.",
+            "(bf16 near-ties between Unsloth's single-token decode kernel and the multi-token verify pass; deterministic). "
+            "Source: `eval_results/spec/`, `scripts/spec_decode_bench.py`.",
             ""] + table
 
 

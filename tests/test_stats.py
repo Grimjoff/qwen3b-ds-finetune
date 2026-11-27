@@ -4,7 +4,7 @@ from modelquant.stats import compare_runs, mcnemar_exact, paired_bootstrap_diff,
 
 
 def test_wilson_known_values():
-    lo, hi = wilson_ci(31, 150)  # TASKS.md: Aligned 20.7% -> [15.0, 27.8]
+    lo, hi = wilson_ci(31, 150)  # known value: 31/150 = 20.7% -> [15.0, 27.8]
     assert (round(lo, 1), round(hi, 1)) == (15.0, 27.8)
     lo, hi = wilson_ci(24, 150)  # base 16.0% -> [11.0, 22.7]
     assert (round(lo, 1), round(hi, 1)) == (11.0, 22.7)
@@ -14,7 +14,7 @@ def test_wilson_known_values():
 
 
 def test_mcnemar_matches_recorded_result():
-    assert mcnemar_exact(19, 12) == pytest.approx(0.28, abs=0.005)  # TASKS.md: p = 0.28
+    assert mcnemar_exact(19, 12) == pytest.approx(0.28, abs=0.005)  # known value: p = 0.28
     assert mcnemar_exact(0, 0) == 1.0
     assert mcnemar_exact(5, 5) == 1.0
     assert mcnemar_exact(10, 0) == pytest.approx(2 / 1024)

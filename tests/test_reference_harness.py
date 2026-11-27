@@ -1,4 +1,4 @@
-"""Harness validation sample (TASKS.md P0.3): reference solutions must pass through the exact
+"""Harness validation sample: reference solutions must pass through the exact
 extract -> fit -> run path. Needs `datasets` and the `.venv-exec` interpreter, otherwise skipped.
 Run with the training venv: `.venv\\Scripts\\python -m pytest tests/test_reference_harness.py`.
 Full check: `python scripts/check_references.py`.

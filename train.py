@@ -135,7 +135,7 @@ def main():
                         [sys.executable, "eval_general.py", "--model", str(paths["model"]), "--tag", name]):
                 print("Running:", " ".join(cmd))
                 subprocess.run(cmd, check=True)
-            print("General samples written; score them with scripts/score_general_docker.ps1 (see TASKS.md P1.4).")
+            print("General samples written; score them with scripts/score_general_docker.ps1.")
     finally:
         if cfg["keep_merged"]:
             print(f"keep_merged: keeping {paths['model']}")

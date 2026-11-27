@@ -1,4 +1,4 @@
-"""Unit tests for DS-1000 solution post-processing (TASKS.md P0.2)."""
+"""Unit tests for DS-1000 solution post-processing."""
 import sys
 import types
 from pathlib import Path

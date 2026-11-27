@@ -1,4 +1,4 @@
-# R3 (TASKS.md Retrain schedule, P2.9 / Gate B): the Gate A recipe on Qwen2.5-Coder-3B-Instruct.
+# R3 (Gate B): the Gate A recipe on Qwen2.5-Coder-3B-Instruct.
 # Identical to sft-mix-raw-q3b-s42 except run_name and base_model (tests/test_train_config.py enforces this).
 # Keep ONLY the variant matching the Gate A winner (<style>); the other file stays unused.
 # Train when: Gate A decided, and the Coder-3B general reference exists (eval_results/general/Qwen2.5-Coder-3B-Instruct).

@@ -7,7 +7,7 @@ Pipeline (scripts: `rft_sample.py` GPU -> `rft_score.py` tests in `.venv-exec` -
   through the `rft` data source (needs the pending patch in `scripts/patches/`).
 
 Selection rules (each is counted in the stats so nothing is dropped silently): passed only; complete outputs only
-(stop_reason != MAX_TOKENS); non-empty; no top-level `assert` (the model's invented self-tests, FINDINGS 2026-11-19);
+(stop_reason != MAX_TOKENS); non-empty; no top-level `assert` (the model's invented self-tests);
 with `target_style="inline"` also no `def g(` wrapper; whitespace-normalized dedup per problem; at most `cap` per
 problem; optionally `max_rows` in total, filled round-robin over problems so coverage is kept.
 """

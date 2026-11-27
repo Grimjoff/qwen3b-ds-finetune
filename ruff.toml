@@ -1,5 +1,5 @@
 # Conservative lint: only errors that indicate real bugs (syntax errors, undefined names, invalid
-# comparisons). Style rules are deliberately off; widen later (TASKS.md P3.3).
+# comparisons). Style rules are deliberately off; widen later.
 extend-exclude = ["archive", "models", "adapters", "eval_outputs", "processed_ml_dataset", "runs", "unsloth_compiled_cache"]
 
 [lint]

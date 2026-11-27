@@ -129,7 +129,7 @@
 
 ## Speculative decoding (P6.1, P6.2)
 
-> Own greedy draft/verify loop, batch size 1, `max_new_tokens=256`, harness `2026-11-18-p0`. alpha = accepted / proposed draft tokens (micro average, bootstrap CI over problems); speed-up = plain greedy latency / speculative latency (paired bootstrap; < 1 means slower). `fold` rows cover all of fold B (latency shown for every problem), `subset` rows the fixed 50-problem latency subset. Lossless mismatches = problems whose speculative output differs from plain greedy (bf16 near-ties between Unsloth's single-token decode kernel and the multi-token verify pass; deterministic, see FINDINGS.md). Source: `eval_results/spec/`, `scripts/spec_decode_bench.py`.
+> Own greedy draft/verify loop, batch size 1, `max_new_tokens=256`, harness `2026-11-18-p0`. alpha = accepted / proposed draft tokens (micro average, bootstrap CI over problems); speed-up = plain greedy latency / speculative latency (paired bootstrap; < 1 means slower). `fold` rows cover all of fold B (latency shown for every problem), `subset` rows the fixed 50-problem latency subset. Lossless mismatches = problems whose speculative output differs from plain greedy (bf16 near-ties between Unsloth's single-token decode kernel and the multi-token verify pass; deterministic). Source: `eval_results/spec/`, `scripts/spec_decode_bench.py`.
 
 | Target | Draft | k | Scope (n) | alpha [95% CI] | Tokens / target pass | Latency speed-up [95% CI] | Decode tok/s p50 | Latency p50 / p95 (s) | Lossless mismatches | Peak VRAM |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |

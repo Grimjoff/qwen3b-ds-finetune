@@ -1,4 +1,4 @@
-"""Unit tests for the error taxonomy (TASKS.md P0.4) and torch-free imports (P0.7)."""
+"""Unit tests for the error taxonomy and torch-free imports."""
 import subprocess
 import sys
 import types

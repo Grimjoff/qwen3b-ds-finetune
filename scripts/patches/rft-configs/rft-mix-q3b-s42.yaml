@@ -1,5 +1,5 @@
-# R4 (TASKS.md Retrain schedule, P2.4 / Gate C): rejection-sampling fine-tune on <base>'s own passing samples.
-# STAGED, not active: needs the `rft` data source from scripts/patches/p2.4-rft-source.patch (see TASKS.md P2.4 handoff).
+# R4 (Gate C): rejection-sampling fine-tune on <base>'s own passing samples.
+# STAGED, not active: needs the `rft` data source from scripts/patches/p2.4-rft-source.patch.
 # After applying the patch, move this file to configs/ (the patch does it) and keep ONLY the <base> = Gate B winner.
 # Same recipe as the Gate B SFT run (sft-mix-<style>-q3b-s42): DS-1000 rows are replaced by RFT rows (390 = same step count),
 # the generic mix, LoRA, lr, epochs, seed, validation subset (eval_loss on references) stay identical.

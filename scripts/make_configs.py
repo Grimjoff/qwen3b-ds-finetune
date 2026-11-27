@@ -1,6 +1,6 @@
 """Render the P2.3 / P2.10 / seed run configs once the gates are decided (CPU only, no GPU, writes only YAML).
 
-The Gate placeholders of TASKS.md "Retrain schedule" become arguments: `--method` (Gate C: sft|rft), `--base`
+The gate placeholders of the run plan become arguments: `--method` (Gate C: sft|rft), `--base`
 (Gate B: q3b|c3b), `--style` (Gate A: raw|inline). Every arm is derived from the existing "mix" config of that
 recipe (configs/sft-mix-<style>-<base>-s42.yaml, or configs/rft-mix-<base>-s42.yaml, falling back to the staged
 scripts/patches/rft-configs/), so it is identical to its mix arm except for the data change named by the arm.
